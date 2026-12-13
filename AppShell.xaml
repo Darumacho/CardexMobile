@@ -82,4 +82,8 @@
 
     <MenuItem Text="Sync collection" Clicked="OnSyncMenuItemClicked"/>
 
+    <!-- Toggle de catalogue EN/JP (étape 1, consultation seule) — le Text initial est corrigé dans
+         AppShell.xaml.cs selon AppSettings.JapaneseCatalog au démarrage. -->
+    <MenuItem x:Name="CatalogLanguageMenuItem" Text="🇯🇵 Switch to Japanese sets" Clicked="OnCatalogLanguageMenuItemClicked"/>
+
 </Shell>

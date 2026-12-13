@@ -38,6 +38,11 @@
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
 		<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.11" />
 		<PackageReference Include="Plugin.Maui.OCR" Version="1.0.15" />
+		<PackageReference Include="Xamarin.AndroidX.Collection.Jvm" Version="1.6.0.1" />
+		<PackageReference Include="Xamarin.AndroidX.Fragment.Ktx" Version="1.9.0" />
+		<PackageReference Include="Xamarin.GooglePlayServices.MLKit.Text.Recognition" Version="119.0.1.9" />
+		<PackageReference Include="Xamarin.GooglePlayServices.MLKit.Text.Recognition.Common" Version="119.1.0.9" />
+		<PackageReference Include="Xamarin.GooglePlayServices.MLKit.Text.Recognition.Japanese" Version="116.0.1.9" />
 	</ItemGroup>
 
 

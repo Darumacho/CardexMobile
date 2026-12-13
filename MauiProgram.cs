@@ -34,6 +34,7 @@ public static class MauiProgram
 
         builder.Services.AddTransient<SetsPageViewModel>();
         builder.Services.AddTransient<SetDetailPageViewModel>();
+        builder.Services.AddTransient<JpSetDetailPageViewModel>();
         builder.Services.AddTransient<SearchPageViewModel>();
         builder.Services.AddTransient<CollectionPageViewModel>();
         builder.Services.AddTransient<SettingsPageViewModel>();
@@ -42,6 +43,7 @@ public static class MauiProgram
         builder.Services.AddTransient<LanguageBreakdownPageViewModel>();
         builder.Services.AddTransient<SetsPage>();
         builder.Services.AddTransient<SetDetailPage>();
+        builder.Services.AddTransient<JpSetDetailPage>();
         builder.Services.AddTransient<SearchPage>();
         builder.Services.AddTransient<CollectionPage>();
         builder.Services.AddTransient<CardZoomPage>();
@@ -51,6 +53,7 @@ public static class MauiProgram
         builder.Services.AddTransient<TagsPage>();
         builder.Services.AddTransient<StatsPage>();
         builder.Services.AddTransient<CardScanService>();
+        builder.Services.AddTransient<JapaneseOcrService>();
         builder.Services.AddTransient<ScanTestPageViewModel>();
         builder.Services.AddTransient<ScanTestPage>();
 
@@ -59,6 +62,7 @@ public static class MauiProgram
 #endif
 
         builder.Services.AddSingleton<CatalogPreloader>();
+        builder.Services.AddSingleton<JpCatalogPreloader>();
         builder.Services.AddSingleton<DbInitializer>();
 
         var app = builder.Build();

@@ -23,13 +23,17 @@ public partial class CollectionPage : ContentPage
 
     private async void OnSetItemTapped(object sender, TappedEventArgs e)
     {
-        if (sender is BindableObject { BindingContext: SetItem set })
-            await Shell.Current.GoToAsync($"{nameof(SetDetailPage)}?setId={set.SetId}&setName={Uri.EscapeDataString(set.Name)}");
+        if (sender is not BindableObject { BindingContext: SetItem set }) return;
+
+        var route = set.IsJapanese ? nameof(JpSetDetailPage) : nameof(SetDetailPage);
+        await Shell.Current.GoToAsync($"{route}?setId={set.SetId}&setName={Uri.EscapeDataString(set.Name)}");
     }
 
     private async void OnCardItemTapped(object sender, TappedEventArgs e)
     {
-        if (sender is BindableObject { BindingContext: CardListItem item })
-            await Shell.Current.GoToAsync($"{nameof(SetDetailPage)}?setId={item.SetId}&setName={Uri.EscapeDataString(item.SetName)}");
+        if (sender is not BindableObject { BindingContext: CardListItem item }) return;
+
+        var route = item.IsJapanese ? nameof(JpSetDetailPage) : nameof(SetDetailPage);
+        await Shell.Current.GoToAsync($"{route}?setId={item.SetId}&setName={Uri.EscapeDataString(item.SetName)}");
     }
 }

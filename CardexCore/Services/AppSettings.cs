@@ -27,6 +27,21 @@ public class AppSettings
     // séparés, pas partagés).
     public List<string> TrackedLanguages { get; set; } = new() { "EN" };
 
+    // Catalogue affiché par l'onglet Sets (EN par défaut) — étape 1, consultation seule (port du
+    // desktop Cardwatcher, voir project_japanese_sets). Basculé depuis le burger menu
+    // (AppShell.OnCatalogLanguageMenuItemClicked) via ToggleJapaneseCatalog ci-dessous, jamais en
+    // écrivant directement la propriété, pour que SetsPage puisse réagir même si déjà affichée.
+    public bool JapaneseCatalog { get; set; } = false;
+
+    public event Action? JapaneseCatalogChanged;
+
+    public void ToggleJapaneseCatalog()
+    {
+        JapaneseCatalog = !JapaneseCatalog;
+        Save();
+        JapaneseCatalogChanged?.Invoke();
+    }
+
     private static readonly JsonSerializerOptions _json = new() { WriteIndented = true };
 
     public static string FilePath { get; set; } = Path.Combine(

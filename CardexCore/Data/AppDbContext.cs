@@ -16,6 +16,12 @@ public class AppDbContext : DbContext
     public DbSet<Tag> Tags { get; set; }
     public DbSet<CardTag> CardTags { get; set; }
     public DbSet<UnlockedAchievement> UnlockedAchievements { get; set; }
+    public DbSet<CachedJpSet> CachedJpSets { get; set; }
+    public DbSet<CachedJpCard> CachedJpCards { get; set; }
+    public DbSet<OwnedJpCard> OwnedJpCards { get; set; }
+    public DbSet<WantedJpCard> WantedJpCards { get; set; }
+    public DbSet<ExcludedJpCard> ExcludedJpCards { get; set; }
+    public DbSet<CardJpTag> CardJpTags { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

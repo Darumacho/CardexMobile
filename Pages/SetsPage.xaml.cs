@@ -13,6 +13,11 @@ public partial class SetsPage : ContentPage
     private readonly DbInitializer _dbInit;
     private bool _syncPromptChecked;
 
+    // Reflète le dernier catalogue effectivement chargé dans _vm.Groups — pas juste
+    // _settings.JapaneseCatalog, pour détecter un changement même si OnAppearing n'a pas eu
+    // l'occasion de se redéclencher entre-temps (voir OnCatalogLanguageChanged).
+    private bool _loadedJapanese;
+
     public SetsPage(SetsPageViewModel vm, AppSettings settings, MobileAppDbContext db, DbInitializer dbInit)
     {
         InitializeComponent();
@@ -21,13 +26,32 @@ public partial class SetsPage : ContentPage
         _db = db;
         _dbInit = dbInit;
         BindingContext = vm;
+
+        // Le burger menu peut basculer la langue pendant que cette page est déjà affichée (un
+        // MenuItem ne déclenche ni OnDisappearing ni OnAppearing) — sans cet abonnement, le
+        // catalogue resterait affiché dans l'ancienne langue jusqu'à une navigation complète.
+        _settings.JapaneseCatalogChanged += OnCatalogLanguageChanged;
+    }
+
+    private void OnCatalogLanguageChanged()
+    {
+        Title = _settings.JapaneseCatalog ? "Sets (JP)" : "Sets";
+        if (Shell.Current?.CurrentPage == this)
+            _ = ReloadForCurrentLanguageAsync();
+    }
+
+    private async Task ReloadForCurrentLanguageAsync()
+    {
+        _loadedJapanese = _settings.JapaneseCatalog;
+        await _vm.LoadAsync();
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        if (_vm.Groups.Count == 0)
-            await _vm.LoadAsync();
+        Title = _settings.JapaneseCatalog ? "Sets (JP)" : "Sets";
+        if (_vm.Groups.Count == 0 || _loadedJapanese != _settings.JapaneseCatalog)
+            await ReloadForCurrentLanguageAsync();
         else
             await _vm.RefreshCountsAsync();
 
@@ -92,7 +116,9 @@ public partial class SetsPage : ContentPage
 
     private async void OnSetItemTapped(object sender, TappedEventArgs e)
     {
-        if (sender is BindableObject { BindingContext: SetItem set })
-            await Shell.Current.GoToAsync($"{nameof(SetDetailPage)}?setId={set.SetId}&setName={Uri.EscapeDataString(set.Name)}");
+        if (sender is not BindableObject { BindingContext: SetItem set }) return;
+
+        var route = set.IsJapanese ? nameof(JpSetDetailPage) : nameof(SetDetailPage);
+        await Shell.Current.GoToAsync($"{route}?setId={set.SetId}&setName={Uri.EscapeDataString(set.Name)}");
     }
 }

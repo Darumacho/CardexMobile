@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Android.Graphics;
 using Android.Media;
 using Cardex.Models;
+using Cardex.Services;
 using CardexMobile.Data;
 using CardexMobile.ViewModels;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,7 @@ public record CardScanOutcome(
 // Pipeline OCR → numéro/nom → correspondances catalogue, extrait de ScanTestPageViewModel pour être
 // réutilisé à l'identique par [[LiveScanPageViewModel]] (scan caméra en continu) — voir
 // [[project_ocr_scan]] pour l'historique complet des corrections appliquées ici.
-public class CardScanService(MobileAppDbContext db, DbInitializer dbInit)
+public class CardScanService(MobileAppDbContext db, DbInitializer dbInit, AppSettings settings, JapaneseOcrService jpOcr)
 {
     // Numéro de collection : "4/102", "SWSH001/SWSH073", "TG01/TG30"... — préfixe lettres optionnel
     // de chaque côté du "/" (sets promo/spéciaux), pas de suffixe (aucun cas réel n'en a — un
@@ -61,10 +62,6 @@ public class CardScanService(MobileAppDbContext db, DbInitializer dbInit)
     {
         await dbInit.ReadyTask;
 
-        // InitAsync est idempotent côté plugin (pas de registration DI nécessaire pour ce
-        // plugin — OcrPlugin.Default s'auto-instancie).
-        await OcrPlugin.Default.InitAsync();
-
         // CameraX (scan live) ne pivote jamais les pixels de la capture : il pose juste un tag EXIF
         // indiquant comment l'afficher, en laissant l'image dans l'orientation native du capteur
         // (paysage, même pour une carte portrait). Le plugin OCR appelle ML Kit avec une rotation
@@ -79,6 +76,16 @@ public class CardScanService(MobileAppDbContext db, DbInitializer dbInit)
         // pas aux dimensions : les coordonnées OCR (FindNumberRegionBox) restent valables, et le
         // recadrage de secours ci-dessous repart de photoBytes d'origine, pas de cette version.
         var ocrBytes = await EnhanceForLowLightAsync(photoBytes);
+
+        // Catalogue japonais actif (voir project_ocr_scan, étude 2026-12-13) : reconnaisseur ML Kit
+        // japonais dédié (JapaneseOcrService) + matching contre CachedJpCards, chemin entièrement
+        // séparé du pipeline latin ci-dessous (reconnaisseurs et catalogues incompatibles).
+        if (settings.JapaneseCatalog)
+            return await ScanJapaneseAsync(ocrBytes);
+
+        // InitAsync est idempotent côté plugin (pas de registration DI nécessaire pour ce
+        // plugin — OcrPlugin.Default s'auto-instancie).
+        await OcrPlugin.Default.InitAsync();
 
         var result = await OcrPlugin.Default.RecognizeTextAsync(ocrBytes, tryHard: true);
         if (!result.Success)
@@ -135,8 +142,29 @@ public class CardScanService(MobileAppDbContext db, DbInitializer dbInit)
     // succès liés à la possession), dupliquée ici car ScanTestPageViewModel n'a pas de contexte EF
     // propre et CardScanService est déjà le point d'accès DB du flux scan. Retourne la nouvelle
     // quantité pour que l'appelant mette à jour l'item affiché sans recharger toute la liste.
-    public async Task<int> IncrementOwnedAsync(string cardId, string setId)
+    // isJapanese (voir CardListItem.IsJapanese) bascule vers OwnedJpCards — pas d'AchievementChecks
+    // dans ce cas, les succès ne portent que sur la collection EN (même décision que partout ailleurs
+    // dans ce projet pour le catalogue JP, voir project_japanese_sets côté desktop).
+    public async Task<int> IncrementOwnedAsync(string cardId, string setId, bool isJapanese = false)
     {
+        if (isJapanese)
+        {
+            var jpEntry = await db.OwnedJpCards.FindAsync(cardId);
+            int jpQuantity;
+            if (jpEntry is null)
+            {
+                jpQuantity = 1;
+                db.OwnedJpCards.Add(new OwnedJpCard { CardId = cardId, SetId = setId, Quantity = jpQuantity });
+            }
+            else
+            {
+                jpEntry.Quantity++;
+                jpQuantity = jpEntry.Quantity;
+            }
+            await db.SaveChangesAsync();
+            return jpQuantity;
+        }
+
         var entry = await db.OwnedCards.FindAsync(cardId);
         int newQuantity;
         if (entry is null)
@@ -153,6 +181,142 @@ public class CardScanService(MobileAppDbContext db, DbInitializer dbInit)
         await AchievementChecks.CheckOwnershipAsync(db, newQuantity);
         return newQuantity;
     }
+
+    // Catalogue japonais (voir project_ocr_scan, étude 2026-12-13) : reconnaisseur ML Kit japonais
+    // dédié (JapaneseOcrService) + matching contre CachedJpCards, voir FindJpMatchesAsync. Pas de
+    // second passage recadré/zoomé sur la zone du numéro ici (contrairement au pipeline latin,
+    // TryOcrNumberRegionAsync) : JapaneseOcrService ne renvoie pour l'instant que le texte brut, pas
+    // les coordonnées d'éléments nécessaires pour ce recadrage — limite connue, à ajouter plus tard
+    // si le besoin se confirme en usage réel (le numéro ressort déjà du premier passage dans la
+    // plupart des cas testés).
+    private async Task<CardScanOutcome> ScanJapaneseAsync(byte[] ocrBytes)
+    {
+        var rawText = await jpOcr.RecognizeAsync(ocrBytes);
+
+        var match = NumberPattern.Match(NormalizeForNumberMatch(rawText));
+        string? detectedNumberPart = null;
+        string detectedNumber;
+        if (match.Success)
+        {
+            var normNumber = NormalizeLeadingO(match.Groups[1].Value);
+            var normTotal = NormalizeLeadingO(match.Groups[2].Value);
+            detectedNumber = $"{normNumber}/{normTotal}";
+            detectedNumberPart = normNumber;
+        }
+        else
+        {
+            detectedNumber = "Not found";
+        }
+
+        var (detectedName, matches) = await FindJpMatchesAsync(detectedNumberPart, rawText);
+        return new CardScanOutcome(rawText, null, detectedNumber, detectedName, matches);
+    }
+
+    // Pendant de ScoringCard/GetScoringCacheAsync pour le catalogue japonais — pas de BaseName ici
+    // (contrairement à l'EN) : les badges de règle spéciale (V/VMAX/VSTAR/ex) sont, sur les cartes
+    // JP, des lettres romaines collées DIRECTEMENT au nom natif et lues telles quelles par l'OCR
+    // (confirmé en test réel : "バクフーンex" lu intégralement, suffixe inclus) — contrairement à l'EN
+    // où ce sont des logos stylisés quasiment jamais lus comme texte. Comparer le nom catalogue
+    // complet (CachedJpCard.Name) suffit donc, pas besoin de le découper comme StripRuleBoxSuffix.
+    private readonly record struct JpScoringCard(CachedJpCard Card, string NumberPrefix, int? NumberDigits);
+
+    private static List<JpScoringCard>? _jpScoringCache;
+    private static readonly SemaphoreSlim JpScoringCacheLock = new(1, 1);
+
+    private async Task<List<JpScoringCard>> GetJpScoringCacheAsync()
+    {
+        if (_jpScoringCache is not null) return _jpScoringCache;
+        await JpScoringCacheLock.WaitAsync();
+        try
+        {
+            if (_jpScoringCache is not null) return _jpScoringCache;
+            var allCards = await db.CachedJpCards.ToListAsync();
+            _jpScoringCache = allCards.Select(c =>
+            {
+                var (numberPrefix, numberDigits) = SplitPrefixDigits(c.Number);
+                return new JpScoringCard(c, numberPrefix, numberDigits);
+            }).ToList();
+        }
+        finally
+        {
+            JpScoringCacheLock.Release();
+        }
+        return _jpScoringCache;
+    }
+
+    // Pendant de FindMatchesAsync pour le catalogue japonais. Différence principale : pas de
+    // ContainsWord ici — cette vérification de frontière (caractère voisin non-lettre) suppose des
+    // mots séparés par des espaces comme en anglais ; le japonais s'écrit sans espaces et
+    // char.IsLetter renvoie vrai pour les kanji/kana, donc la frontière échouerait presque toujours
+    // même pour un vrai match. Un simple Contains est utilisé à la place, au prix d'un risque de faux
+    // positif légèrement plus élevé sur un nom très court — accepté comme limite connue.
+    private async Task<(string DetectedName, IReadOnlyList<CardListItem> Matches)> FindJpMatchesAsync(string? numberPart, string rawText)
+    {
+        (string? numberPrefix, int? numberDigits) = (null, null);
+        if (numberPart is not null)
+        {
+            var (prefix, digits) = SplitPrefixDigits(numberPart);
+            numberPrefix = prefix;
+            numberDigits = digits;
+        }
+        var detectedDigits = numberDigits?.ToString();
+
+        var scoringCards = await GetJpScoringCacheAsync();
+
+        var allScored = scoringCards
+            .Select(x =>
+            {
+                var nameMatch = x.Card.Name.Length >= 2 && rawText.Contains(x.Card.Name, StringComparison.Ordinal);
+                var closeness = NumberCloseness(x.NumberPrefix, x.NumberDigits, numberPrefix, detectedDigits);
+                var score = closeness + (nameMatch ? 2 : 0);
+                return (Card: x.Card, NameMatch: nameMatch, Score: score);
+            })
+            .Where(x => x.Score > 0)
+            .ToList();
+
+        if (allScored.Count == 0) return ("Not found", []);
+
+        var maxScore = allScored.Max(x => x.Score);
+        var scored = allScored
+            .Where(x => x.Score == maxScore)
+            .OrderBy(x => x.Card.Name, StringComparer.Ordinal)
+            .Take(30)
+            .ToList();
+
+        if (scored.Count == 0) return ("Not found", []);
+
+        var bestMatch = scored.FirstOrDefault(x => x.NameMatch).Card;
+        var detectedName = bestMatch is null ? "Not found" : DisplayJpName(bestMatch);
+
+        var setIds = scored.Select(x => x.Card.SetId).Distinct().ToList();
+        var sets = await db.CachedJpSets
+            .Where(s => setIds.Contains(s.SetId))
+            .ToDictionaryAsync(s => s.SetId, s => s);
+
+        var cardIds = scored.Select(x => x.Card.CardId).ToList();
+        var ownedQty = await db.OwnedJpCards
+            .Where(o => cardIds.Contains(o.CardId))
+            .ToDictionaryAsync(o => o.CardId, o => o.Quantity);
+
+        var matches = scored.Select(x => ToJpCardListItem(x.Card, sets.GetValueOrDefault(x.Card.SetId), ownedQty)).ToList();
+        return (detectedName, matches);
+    }
+
+    private static string DisplayJpName(CachedJpCard card) => string.IsNullOrEmpty(card.NameEn) ? card.Name : card.NameEn;
+
+    private static CardListItem ToJpCardListItem(CachedJpCard card, CachedJpSet? set, Dictionary<string, int> ownedQty) =>
+        new()
+        {
+            CardId = card.CardId,
+            Name = DisplayJpName(card),
+            Number = card.Number,
+            SetId = card.SetId,
+            SetName = set is null ? card.SetId : (string.IsNullOrEmpty(set.NameEn) ? set.Name : set.NameEn),
+            ImageUrl = card.ImageSmall ?? "",
+            Rarity = card.Rarity,
+            OwnedQuantity = ownedQty.GetValueOrDefault(card.CardId),
+            IsJapanese = true
+        };
 
     // Lit le tag EXIF "orientation" et pivote réellement les pixels si besoin — sans dépendance
     // supplémentaire (Android.Media.ExifInterface accepte un flux depuis l'API 24, notre minSdk).
@@ -343,6 +507,11 @@ public class CardScanService(MobileAppDbContext db, DbInitializer dbInit)
         {
             await dbInit.ReadyTask;
             await GetScoringCacheAsync();
+            // Catalogue JP bien plus petit que l'EN (~150 sets contre ~21k cartes) — préchauffage
+            // négligeable en coût, fait systématiquement plutôt que de conditionner sur
+            // settings.JapaneseCatalog (l'utilisateur peut basculer de catalogue entre le démarrage
+            // et le premier scan, sans relancer l'app).
+            await GetJpScoringCacheAsync();
         }
         catch
         {

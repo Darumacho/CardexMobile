@@ -114,39 +114,15 @@ public partial class CollectionPageViewModel : ObservableObject
         try
         {
             await _dbInit.ReadyTask;
-            await EnsureCachedCardsForOwnedSetsAsync();
 
-            var ownedBySet = await _db.OwnedCards
-                .Where(o => o.Quantity > 0)
-                .GroupBy(o => o.SetId)
-                .Select(g => new { SetId = g.Key, Count = g.Count() })
-                .ToDictionaryAsync(x => x.SetId, x => x.Count);
+            // Comme pour SetsPageViewModel.LoadAsync/LoadJapaneseAsync : Favoris/Ma collection/Recherchées/
+            // Doublons/Tags reflètent le catalogue actif (voir _settings.JapaneseCatalog). Stats/succès
+            // restent EN-only (même choix que le desktop — RefreshStatsAsync n'y lit jamais les tables Jp).
+            if (_settings.JapaneseCatalog)
+                await LoadJapaneseAsync();
+            else
+                await LoadEnglishAsync();
 
-            var favoriteIds = (await _db.FavoriteSets.Select(f => f.SetId).ToListAsync()).ToHashSet();
-
-            var relevantSetIds = favoriteIds.Union(ownedBySet.Keys).ToList();
-            var sets = await _db.CachedSets
-                .Where(s => relevantSetIds.Contains(s.SetId))
-                .OrderBy(s => s.ReleaseDate)
-                .ToListAsync();
-
-            Favorites.Clear();
-            MyCollection.Clear();
-            foreach (var s in sets)
-            {
-                var item = new SetItem
-                {
-                    SetId = s.SetId, Name = s.Name, LogoUrl = s.LogoUrl, Total = s.Total,
-                    OwnedCount = ownedBySet.GetValueOrDefault(s.SetId),
-                    BorderColorHex = _settings.CollectionBorderColor
-                };
-                if (favoriteIds.Contains(s.SetId)) Favorites.Add(item);
-                if (ownedBySet.ContainsKey(s.SetId)) MyCollection.Add(item);
-            }
-
-            await LoadWantedAsync();
-            await LoadDuplicatesAsync();
-            await LoadTagSectionsAsync();
             await LoadStatsAsync();
         }
         finally
@@ -154,6 +130,84 @@ public partial class CollectionPageViewModel : ObservableObject
             IsBusy = false;
             NotifySectionsChanged();
         }
+    }
+
+    private async Task LoadEnglishAsync()
+    {
+        await EnsureCachedCardsForOwnedSetsAsync();
+
+        var ownedBySet = await _db.OwnedCards
+            .Where(o => o.Quantity > 0)
+            .GroupBy(o => o.SetId)
+            .Select(g => new { SetId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.SetId, x => x.Count);
+
+        var favoriteIds = (await _db.FavoriteSets.Select(f => f.SetId).ToListAsync()).ToHashSet();
+
+        var relevantSetIds = favoriteIds.Union(ownedBySet.Keys).ToList();
+        var sets = await _db.CachedSets
+            .Where(s => relevantSetIds.Contains(s.SetId))
+            .OrderBy(s => s.ReleaseDate)
+            .ToListAsync();
+
+        Favorites.Clear();
+        MyCollection.Clear();
+        foreach (var s in sets)
+        {
+            var item = new SetItem
+            {
+                SetId = s.SetId, Name = s.Name, LogoUrl = s.LogoUrl, Total = s.Total,
+                OwnedCount = ownedBySet.GetValueOrDefault(s.SetId),
+                BorderColorHex = _settings.CollectionBorderColor
+            };
+            if (favoriteIds.Contains(s.SetId)) Favorites.Add(item);
+            if (ownedBySet.ContainsKey(s.SetId)) MyCollection.Add(item);
+        }
+
+        await LoadWantedAsync();
+        await LoadDuplicatesAsync();
+        await LoadTagSectionsAsync();
+    }
+
+    // Pendant de LoadEnglishAsync pour le catalogue japonais (voir project_japanese_sets_mobile) —
+    // remplit les MÊMES collections (Favorites/MyCollection/Wanted/Duplicates/TagSections), mais
+    // depuis les tables Jp. FavoriteSets reste une table partagée entre catalogues (même pendant que
+    // desktop) : collision possible si un SetId JP coïncide avec un SetId EN, risque accepté tel quel.
+    private async Task LoadJapaneseAsync()
+    {
+        var ownedBySet = await _db.OwnedJpCards
+            .Where(o => o.Quantity > 0)
+            .GroupBy(o => o.SetId)
+            .Select(g => new { SetId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.SetId, x => x.Count);
+
+        var favoriteIds = (await _db.FavoriteSets.Select(f => f.SetId).ToListAsync()).ToHashSet();
+
+        var relevantSetIds = favoriteIds.Union(ownedBySet.Keys).ToList();
+        var sets = await _db.CachedJpSets
+            .Where(s => relevantSetIds.Contains(s.SetId))
+            .OrderBy(s => s.ReleaseDate)
+            .ToListAsync();
+
+        Favorites.Clear();
+        MyCollection.Clear();
+        foreach (var s in sets)
+        {
+            var item = new SetItem
+            {
+                SetId = s.SetId, Name = string.IsNullOrEmpty(s.NameEn) ? s.Name : s.NameEn,
+                LogoUrl = s.LogoUrl, Total = s.Total,
+                OwnedCount = ownedBySet.GetValueOrDefault(s.SetId),
+                BorderColorHex = _settings.CollectionBorderColor,
+                IsJapanese = true
+            };
+            if (favoriteIds.Contains(s.SetId)) Favorites.Add(item);
+            if (ownedBySet.ContainsKey(s.SetId)) MyCollection.Add(item);
+        }
+
+        await LoadJpWantedAsync();
+        await LoadJpDuplicatesAsync();
+        await LoadJpTagSectionsAsync();
     }
 
     // Après une synchro depuis le desktop, OwnedCards peut référencer des cartes dont le catalogue
@@ -375,10 +429,97 @@ public partial class CollectionPageViewModel : ObservableObject
         }
     }
 
+    // Pendant de LoadWantedAsync pour le catalogue japonais — voir LoadJapaneseAsync.
+    private async Task LoadJpWantedAsync()
+    {
+        var wantedIds = (await _db.WantedJpCards.Select(w => w.CardId).ToListAsync()).ToHashSet();
+        Wanted.Clear();
+        if (wantedIds.Count == 0) return;
+
+        var cards = await _db.CachedJpCards
+            .Where(c => wantedIds.Contains(c.CardId))
+            .OrderBy(c => c.SetId).ThenBy(c => c.SortOrder)
+            .ToListAsync();
+
+        var setNames = await JpSetNamesForAsync(cards.Select(c => c.SetId));
+        var ownedQty = await _db.OwnedJpCards
+            .Where(o => wantedIds.Contains(o.CardId))
+            .ToDictionaryAsync(o => o.CardId, o => o.Quantity);
+
+        foreach (var c in cards)
+            Wanted.Add(ToJpCardListItem(c, setNames, ownedQty.GetValueOrDefault(c.CardId)));
+    }
+
+    // Pendant de LoadDuplicatesAsync pour le catalogue japonais — voir LoadJapaneseAsync.
+    private async Task LoadJpDuplicatesAsync()
+    {
+        var dupes = await _db.OwnedJpCards.Where(o => o.Quantity > 1).ToListAsync();
+        Duplicates.Clear();
+        if (dupes.Count == 0) return;
+
+        var cardIds = dupes.Select(o => o.CardId).ToList();
+        var cards = await _db.CachedJpCards
+            .Where(c => cardIds.Contains(c.CardId))
+            .OrderBy(c => c.SetId).ThenBy(c => c.SortOrder)
+            .ToListAsync();
+
+        var setNames = await JpSetNamesForAsync(cards.Select(c => c.SetId));
+        var qtyMap = dupes.ToDictionary(o => o.CardId, o => o.Quantity);
+
+        foreach (var c in cards)
+            Duplicates.Add(ToJpCardListItem(c, setNames, qtyMap.GetValueOrDefault(c.CardId)));
+    }
+
+    // Pendant de LoadTagSectionsAsync pour le catalogue japonais — CardJpTags pointe vers les mêmes
+    // Tags que le catalogue EN (Tags est une liste générique, voir CardJpTag), seule la jointure vers
+    // les cartes change (CachedJpCards/OwnedJpCards).
+    private async Task LoadJpTagSectionsAsync()
+    {
+        var tags = await _db.Tags.OrderBy(t => t.Id).ToListAsync();
+        TagSections.Clear();
+        if (tags.Count == 0) return;
+
+        var taggedCards = await _db.CardJpTags.ToListAsync();
+        if (taggedCards.Count == 0) return;
+
+        var cardIds = taggedCards.Select(ct => ct.CardId).ToList();
+        var cards = await _db.CachedJpCards
+            .Where(c => cardIds.Contains(c.CardId))
+            .OrderBy(c => c.SetId).ThenBy(c => c.SortOrder)
+            .ToListAsync();
+
+        var setNames = await JpSetNamesForAsync(cards.Select(c => c.SetId));
+        var ownedQty = await _db.OwnedJpCards
+            .Where(o => cardIds.Contains(o.CardId))
+            .ToDictionaryAsync(o => o.CardId, o => o.Quantity);
+
+        foreach (var t in tags)
+        {
+            var tagCardIds = taggedCards
+                .Where(ct => ct.TagId == t.Id)
+                .Select(ct => ct.CardId)
+                .ToHashSet();
+            if (tagCardIds.Count == 0) continue;
+
+            var section = new TagSectionItem(new TagItem { Id = t.Id, Name = t.Name, Color = t.Color });
+            foreach (var c in cards.Where(c => tagCardIds.Contains(c.CardId)))
+                section.Cards.Add(ToJpCardListItem(c, setNames, ownedQty.GetValueOrDefault(c.CardId)));
+            TagSections.Add(section);
+        }
+    }
+
     private async Task<Dictionary<string, string>> SetNamesForAsync(IEnumerable<string> setIds)
     {
         var ids = setIds.Distinct().ToList();
         return await _db.CachedSets.Where(s => ids.Contains(s.SetId)).ToDictionaryAsync(s => s.SetId, s => s.Name);
+    }
+
+    private async Task<Dictionary<string, string>> JpSetNamesForAsync(IEnumerable<string> setIds)
+    {
+        var ids = setIds.Distinct().ToList();
+        return await _db.CachedJpSets
+            .Where(s => ids.Contains(s.SetId))
+            .ToDictionaryAsync(s => s.SetId, s => string.IsNullOrEmpty(s.NameEn) ? s.Name : s.NameEn);
     }
 
     private static CardListItem ToCardListItem(CachedCard c, Dictionary<string, string> setNames, int ownedQuantity) => new()
@@ -386,6 +527,14 @@ public partial class CollectionPageViewModel : ObservableObject
         CardId = c.CardId, Name = c.Name, Number = c.Number,
         SetId = c.SetId, SetName = setNames.GetValueOrDefault(c.SetId, c.SetId),
         ImageUrl = c.ImageSmall, Rarity = c.Rarity, OwnedQuantity = ownedQuantity
+    };
+
+    private static CardListItem ToJpCardListItem(CachedJpCard c, Dictionary<string, string> setNames, int ownedQuantity) => new()
+    {
+        CardId = c.CardId, Name = string.IsNullOrEmpty(c.NameEn) ? c.Name : c.NameEn, Number = c.Number,
+        SetId = c.SetId, SetName = setNames.GetValueOrDefault(c.SetId, c.SetId),
+        ImageUrl = c.ImageSmall ?? "", Rarity = c.Rarity, OwnedQuantity = ownedQuantity,
+        IsJapanese = true
     };
 
     private void NotifySectionsChanged()

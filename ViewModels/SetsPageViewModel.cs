@@ -16,6 +16,11 @@ public partial class SetItem : ObservableObject
     public string SymbolUrl { get; init; } = "";
     public int    Total     { get; init; }
 
+    // Catalogue japonais (voir project_japanese_sets côté desktop) : détermine la page de détail à
+    // ouvrir au tap (SetsPage.xaml.cs.OnSetItemTapped) et la table à interroger pour OwnedCount
+    // (OwnedJpCards plutôt que OwnedCards, voir SetsPageViewModel.LoadJapaneseAsync/RefreshCountsAsync).
+    public bool IsJapanese { get; init; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CompletionText))]
     [NotifyPropertyChangedFor(nameof(HasOwnedCards))]
@@ -116,6 +121,13 @@ public partial class SetsPageViewModel : ObservableObject
         try
         {
             await _dbInit.ReadyTask;
+
+            if (_settings.JapaneseCatalog)
+            {
+                await LoadJapaneseAsync();
+                return;
+            }
+
             try
             {
                 var apiSets = await _tcgService.GetSetsAsync();
@@ -162,13 +174,88 @@ public partial class SetsPageViewModel : ObservableObject
         }
     }
 
-    public async Task RefreshCountsAsync()
+    // Catalogue japonais, étape 1 (consultation seule — port du desktop Cardwatcher, voir
+    // project_japanese_sets). Chargement paresseux : sets récupérés au premier accès si la table
+    // locale est vide, ensuite tout vient du cache local SQLite jusqu'au prochain vidage manuel.
+    private async Task LoadJapaneseAsync()
     {
-        var ownedBySet = await _db.OwnedCards
+        var cachedJp = await _db.CachedJpSets.ToListAsync();
+        if (cachedJp.Count == 0)
+        {
+            try
+            {
+                var apiKey = await LoadCardexApiKeyAsync();
+                var cardexApi = new CardexApiService(apiKey);
+                var apiSets = await cardexApi.GetJpSetsAsync();
+                if (apiSets.Count > 0)
+                {
+                    var now = DateTime.UtcNow;
+                    _db.CachedJpSets.AddRange(apiSets.Select(s => new CachedJpSet
+                    {
+                        SetId = s.Id, Name = s.Name, NameEn = s.NameEn ?? "", Series = s.Series, Total = s.Total,
+                        ReleaseDate = s.ReleaseDate, LogoUrl = s.LogoUrl ?? "", SymbolUrl = s.SymbolUrl ?? "",
+                        CachedAt = now, StandardLegal = s.StandardLegal, ExpandedLegal = s.ExpandedLegal
+                    }));
+                    await _db.SaveChangesAsync();
+                    cachedJp = await _db.CachedJpSets.ToListAsync();
+                }
+            }
+            catch { }
+        }
+
+        var ownedBySet = await _db.OwnedJpCards
             .Where(o => o.Quantity > 0)
             .GroupBy(o => o.SetId)
             .Select(g => new { SetId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.SetId, x => x.Count);
+
+        Groups.Clear();
+        foreach (var group in cachedJp.GroupBy(s => s.Series).OrderBy(g => g.Min(s => s.ReleaseDate)))
+        {
+            var groupSets = group
+                .OrderBy(s => s.ReleaseDate)
+                .Select(s => new SetItem
+                {
+                    SetId = s.SetId,
+                    Name = string.IsNullOrEmpty(s.NameEn) ? s.Name : s.NameEn,
+                    LogoUrl = s.LogoUrl, SymbolUrl = s.SymbolUrl, Total = s.Total,
+                    OwnedCount = ownedBySet.GetValueOrDefault(s.SetId),
+                    BorderColorHex = _settings.CollectionBorderColor,
+                    IsJapanese = true
+                }).ToList();
+            Groups.Add(new SeriesGroup(group.Key, groupSets));
+        }
+    }
+
+    // Même motif que SetDetailPageViewModel.LoadCardexApiKeyAsync — intentionnellement dupliqué
+    // plutôt que partagé (convention déjà établie dans ce projet pour ce genre de petit utilitaire).
+    private static async Task<string> LoadCardexApiKeyAsync()
+    {
+        try
+        {
+            using var stream = await FileSystem.OpenAppPackageFileAsync("cardex-api-key.txt");
+            using var reader = new StreamReader(stream);
+            return (await reader.ReadToEndAsync()).Trim();
+        }
+        catch { return ""; }
+    }
+
+    public async Task RefreshCountsAsync()
+    {
+        // Même piège que LoadAsync/LoadJapaneseAsync : sans ce branchement, revenir sur l'onglet
+        // Sets après avoir coché des cartes dans un set JP relisait toujours OwnedCards (EN) et
+        // réaffichait 0 / Total, peu importe la possession réellement enregistrée dans OwnedJpCards.
+        var ownedBySet = _settings.JapaneseCatalog
+            ? await _db.OwnedJpCards
+                .Where(o => o.Quantity > 0)
+                .GroupBy(o => o.SetId)
+                .Select(g => new { SetId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.SetId, x => x.Count)
+            : await _db.OwnedCards
+                .Where(o => o.Quantity > 0)
+                .GroupBy(o => o.SetId)
+                .Select(g => new { SetId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.SetId, x => x.Count);
 
         foreach (var group in Groups)
             foreach (var set in group.AllSets)

@@ -14,6 +14,10 @@ public partial class CardListItem : ObservableObject
     public string ImageUrl { get; init; } = "";
     public string? Rarity { get; init; }
 
+    // Catalogue japonais (voir CollectionPageViewModel.ToJpCardListItem) : détermine la page de
+    // détail à ouvrir au tap (CollectionPage.xaml.cs.OnCardItemTapped), comme SetItem.IsJapanese.
+    public bool IsJapanese { get; init; }
+
     // Mutable (pas { get; init; }) : le scan live peut incrémenter la possession directement depuis
     // la ligne de résultat (bouton "+1"), sans recharger toute la liste.
     [ObservableProperty]

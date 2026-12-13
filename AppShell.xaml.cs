@@ -1,3 +1,4 @@
+using Cardex.Services;
 using CardexMobile.Pages;
 using CardexMobile.ViewModels;
 
@@ -11,6 +12,24 @@ public partial class AppShell : Shell
         Routing.RegisterRoute(nameof(SetDetailPage), typeof(SetDetailPage));
         Routing.RegisterRoute(nameof(CardZoomPage), typeof(CardZoomPage));
         Routing.RegisterRoute(nameof(LanguageBreakdownPage), typeof(LanguageBreakdownPage));
+        Routing.RegisterRoute(nameof(JpSetDetailPage), typeof(JpSetDetailPage));
+
+        var settings = IPlatformApplication.Current?.Services.GetService<AppSettings>();
+        if (settings is not null)
+            CatalogLanguageMenuItem.Text = settings.JapaneseCatalog
+                ? "🇬🇧 Switch to English sets" : "🇯🇵 Switch to Japanese sets";
+    }
+
+    // Toggle de catalogue (étape 1, consultation seule — voir project_japanese_sets côté desktop) :
+    // bascule AppSettings.JapaneseCatalog, SetsPage réagit via JapaneseCatalogChanged (abonnement
+    // dans son constructeur) qu'elle soit déjà affichée ou revisitée plus tard.
+    private void OnCatalogLanguageMenuItemClicked(object? sender, EventArgs e)
+    {
+        var settings = IPlatformApplication.Current?.Services.GetService<AppSettings>();
+        if (settings is null) return;
+        settings.ToggleJapaneseCatalog();
+        CatalogLanguageMenuItem.Text = settings.JapaneseCatalog
+            ? "🇬🇧 Switch to English sets" : "🇯🇵 Switch to Japanese sets";
     }
 
     // Action directe depuis le burger menu (pas de navigation vers une page) — réutilise

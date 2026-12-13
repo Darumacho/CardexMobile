@@ -33,6 +33,12 @@ public class DbInitializer
         // Fire-and-forget, volontairement après ReadyTask (voir TriggerOnce) : rattrape en tâche de
         // fond les sets jamais visités/possédés, sinon invisibles de Search (voir CatalogPreloader).
         scope.ServiceProvider.GetRequiredService<CatalogPreloader>().TriggerOnce();
+
+        // Pendant JP (voir JpCatalogPreloader) : sans lui, le scan de carte japonaise
+        // (CardScanService.FindJpMatchesAsync) ne voit que les sets déjà visités via JpSetDetailPage
+        // — une carte réelle d'un set jamais ouvert restait invisible du scan (confirmé par
+        // l'utilisateur : "Typhlosion ex" de "Miracle of the Desert" absent des suggestions).
+        scope.ServiceProvider.GetRequiredService<JpCatalogPreloader>().TriggerOnce();
     }
 
     // Port de App.xaml.cs.BackfillSupertypesAsync (desktop) : évite de refaire un fetch réseau par
@@ -144,5 +150,42 @@ public class DbInitializer
                 Language TEXT NOT NULL DEFAULT 'EN',
                 Quantity INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (CardId, Language))");
+
+        // Catalogue japonais — étape 1, consultation seule (port du desktop Cardwatcher, voir
+        // project_japanese_sets côté desktop pour le détail de ces choix de schéma).
+        TryAlter(@"
+            CREATE TABLE IF NOT EXISTS CachedJpSets (
+                SetId TEXT PRIMARY KEY NOT NULL, Name TEXT NOT NULL DEFAULT '',
+                NameEn TEXT NOT NULL DEFAULT '',
+                Series TEXT NOT NULL DEFAULT '', Total INTEGER NOT NULL DEFAULT 0,
+                ReleaseDate TEXT NOT NULL DEFAULT '', LogoUrl TEXT NOT NULL DEFAULT '',
+                SymbolUrl TEXT NOT NULL DEFAULT '', CachedAt TEXT NOT NULL DEFAULT '',
+                StandardLegal INTEGER NOT NULL DEFAULT 0, ExpandedLegal INTEGER NOT NULL DEFAULT 0)");
+        TryAlter(@"
+            CREATE TABLE IF NOT EXISTS CachedJpCards (
+                CardId TEXT PRIMARY KEY NOT NULL, SetId TEXT NOT NULL DEFAULT '',
+                Name TEXT NOT NULL DEFAULT '', NameEn TEXT NOT NULL DEFAULT '',
+                Number TEXT NOT NULL DEFAULT '', ImageSmall TEXT, ImageLarge TEXT,
+                Rarity TEXT, Supertype TEXT, Types TEXT, SortOrder INTEGER NOT NULL DEFAULT 0)");
+
+        // Étape 2 du catalogue japonais — suivi de possession (voir project_japanese_sets côté
+        // desktop). Tables séparées des équivalents EN plutôt qu'une réutilisation : certains SetId
+        // JP sont identiques à des SetId EN (ex. "neo1"), mieux vaut ne jamais dépendre de
+        // l'unicité des CardId entre les deux catalogues.
+        TryAlter(@"
+            CREATE TABLE IF NOT EXISTS OwnedJpCards (
+                CardId TEXT PRIMARY KEY NOT NULL, SetId TEXT NOT NULL DEFAULT '',
+                Quantity INTEGER NOT NULL DEFAULT 1, IsHolo INTEGER NOT NULL DEFAULT 0,
+                OwnedAt TEXT NOT NULL DEFAULT '')");
+        TryAlter(@"
+            CREATE TABLE IF NOT EXISTS WantedJpCards (
+                CardId TEXT PRIMARY KEY NOT NULL, SetId TEXT NOT NULL DEFAULT '')");
+        TryAlter(@"
+            CREATE TABLE IF NOT EXISTS ExcludedJpCards (
+                CardId TEXT PRIMARY KEY NOT NULL, SetId TEXT NOT NULL DEFAULT '')");
+        TryAlter(@"
+            CREATE TABLE IF NOT EXISTS CardJpTags (
+                CardId TEXT NOT NULL PRIMARY KEY,
+                TagId  INTEGER NOT NULL)");
     }
 }

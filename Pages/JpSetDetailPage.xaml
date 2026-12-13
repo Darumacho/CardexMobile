@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:CardexMobile.ViewModels"
+             xmlns:conv="clr-namespace:CardexMobile.Converters"
+             x:Class="CardexMobile.Pages.JpSetDetailPage"
+             x:DataType="vm:JpSetDetailPageViewModel"
+             x:Name="PageRoot"
+             Title="{Binding SetName}"
+             BackgroundColor="{StaticResource PageBackground}">
+
+    <ContentPage.Resources>
+        <conv:InvertedBoolConverter x:Key="InvertedBoolConverter"/>
+    </ContentPage.Resources>
+
+    <!-- Logo du set à la place du nom dans la barre de titre, même motif que SetDetailPage (EN). -->
+    <Shell.TitleView>
+        <Grid>
+            <Image Source="{Binding LogoUrl}"
+                   Aspect="AspectFit"
+                   HeightRequest="32"
+                   IsVisible="{Binding HasLogo}"/>
+            <Label Text="{Binding SetName}"
+                   TextColor="{StaticResource TextPrimary}"
+                   FontSize="18"
+                   FontAttributes="Bold"
+                   HorizontalOptions="Center"
+                   IsVisible="{Binding HasLogo, Converter={StaticResource InvertedBoolConverter}}"/>
+        </Grid>
+    </Shell.TitleView>
+
+    <Grid RowDefinitions="Auto,Auto,*">
+
+        <SearchBar Grid.Row="0"
+                   Text="{Binding SearchText}"
+                   Placeholder="Search by name or number…"
+                   PlaceholderColor="{StaticResource TextSecondary}"
+                   TextColor="{StaticResource TextPrimary}"
+                   BackgroundColor="{StaticResource PanelBackground}"
+                   CancelButtonColor="{StaticResource TextSecondary}"/>
+
+        <!-- Completion header -->
+        <Grid Grid.Row="1" BackgroundColor="{StaticResource PanelBackground}">
+            <Grid RowDefinitions="Auto,Auto" RowSpacing="8" Padding="16,8">
+
+                <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
+                    <Button Grid.Column="0"
+                            Text="{Binding SetFavoriteIcon}"
+                            Command="{Binding ToggleSetFavoriteCommand}"
+                            FontSize="18"
+                            Padding="0"
+                            BackgroundColor="Transparent"
+                            BorderWidth="0"
+                            WidthRequest="36"
+                            HeightRequest="36"
+                            Margin="0,0,4,0">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsSetFavorite}" Value="True">
+                                <Setter Property="TextColor" Value="{StaticResource WantedColor}"/>
+                            </DataTrigger>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsSetFavorite}" Value="False">
+                                <Setter Property="TextColor" Value="{StaticResource TextSecondary}"/>
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
+                    <ProgressBar Grid.Column="1"
+                                 Progress="{Binding CompletionRatio}"
+                                 ProgressColor="{StaticResource HighlightColor}"
+                                 VerticalOptions="Center"/>
+                    <Label Grid.Column="1"
+                           Text="{Binding CompletionText}"
+                           TextColor="{StaticResource TextPrimary}"
+                           FontSize="13"
+                           FontAttributes="Bold"
+                           HorizontalOptions="End"
+                           Margin="0,0,0,10"/>
+                    <!-- Recharge le set depuis l'API Cardex — pour un set signalé incomplet. -->
+                    <Button Grid.Column="2"
+                            Text="⟳"
+                            Command="{Binding RefreshSetCommand}"
+                            IsEnabled="{Binding IsBusy, Converter={StaticResource InvertedBoolConverter}}"
+                            FontSize="18"
+                            Padding="0"
+                            BackgroundColor="Transparent"
+                            BorderWidth="0"
+                            TextColor="{StaticResource TextSecondary}"
+                            WidthRequest="36"
+                            HeightRequest="36"
+                            Margin="8,0,0,0"/>
+                </Grid>
+
+                <HorizontalStackLayout Grid.Row="1" Spacing="8">
+                    <Button Text="{Binding ToggleAllLabel}"
+                            Command="{Binding ToggleAllOwnedCommand}"
+                            FontSize="11"
+                            Padding="10,5"
+                            BackgroundColor="{StaticResource PageBackground}"
+                            TextColor="{StaticResource TextPrimary}"/>
+                    <Button Text="{Binding HideOwnedLabel}"
+                            Command="{Binding ToggleHideOwnedCommand}"
+                            FontSize="11"
+                            Padding="10,5"
+                            BackgroundColor="{StaticResource PageBackground}"
+                            TextColor="{StaticResource TextPrimary}"/>
+                </HorizontalStackLayout>
+
+            </Grid>
+        </Grid>
+
+        <CollectionView Grid.Row="2"
+                        ItemsSource="{Binding FilteredCards}"
+                        BackgroundColor="{StaticResource PageBackground}">
+
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:JpCardItem">
+
+                    <!-- Détouré coloré (possédée/souhaitée), même motif que CardItem (EN) :
+                         BorderState est un état exclusif plutôt que plusieurs DataTrigger
+                         indépendants, dont la résolution n'est pas fiable en MAUI quand plusieurs
+                         sont vrais à la fois. -->
+                    <Border StrokeThickness="2" Stroke="Transparent" Margin="0,0,0,1">
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding BorderState}" Value="Wanted">
+                                <Setter Property="Stroke" Value="{StaticResource WantedColor}"/>
+                            </DataTrigger>
+                            <DataTrigger TargetType="Border" Binding="{Binding BorderState}" Value="Owned">
+                                <Setter Property="Stroke" Value="{StaticResource OwnedColor}"/>
+                            </DataTrigger>
+                        </Border.Triggers>
+                        <Grid ColumnDefinitions="80,*"
+                              ColumnSpacing="10"
+                              Padding="10,8"
+                              BackgroundColor="{StaticResource PanelBackground}"
+                              Opacity="{Binding ExcludedOpacity}">
+
+                            <Image Grid.Column="0" Source="{Binding ImageUrl}" Aspect="AspectFit">
+                                <Image.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnCardImageTapped"/>
+                                </Image.GestureRecognizers>
+                            </Image>
+
+                            <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="5">
+
+                                <!-- Row 0: Number + Name + Favorite + Excluded -->
+                                <Grid Grid.Row="0" ColumnDefinitions="*,36,36" ColumnSpacing="2">
+                                    <Label Grid.Column="0" VerticalOptions="Center" LineBreakMode="TailTruncation">
+                                        <Label.FormattedText>
+                                            <FormattedString>
+                                                <Span Text="{Binding Number}" TextColor="{StaticResource TextSecondary}" FontSize="11"/>
+                                                <Span Text="  "/>
+                                                <Span Text="{Binding Name}" TextColor="{StaticResource TextPrimary}" FontSize="13" FontAttributes="Bold"/>
+                                            </FormattedString>
+                                        </Label.FormattedText>
+                                    </Label>
+
+                                    <Button Grid.Column="1"
+                                            Text="{Binding FavoriteIcon}"
+                                            Command="{Binding ToggleFavoriteCommand}"
+                                            FontSize="16" Padding="0"
+                                            BackgroundColor="Transparent" BorderWidth="0"
+                                            WidthRequest="36" HeightRequest="36">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsWanted}" Value="True">
+                                                <Setter Property="TextColor" Value="{StaticResource WantedColor}"/>
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsWanted}" Value="False">
+                                                <Setter Property="TextColor" Value="{StaticResource TextSecondary}"/>
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+
+                                    <Button Grid.Column="2"
+                                            Text="⊘"
+                                            Command="{Binding ToggleExcludedCommand}"
+                                            FontSize="16" Padding="0"
+                                            BackgroundColor="Transparent" BorderWidth="0"
+                                            WidthRequest="36" HeightRequest="36">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsExcluded}" Value="True">
+                                                <Setter Property="TextColor" Value="{StaticResource DangerColor}"/>
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsExcluded}" Value="False">
+                                                <Setter Property="TextColor" Value="{StaticResource TextSecondary}"/>
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                </Grid>
+
+                                <!-- Row 1: Rarity -->
+                                <Label Grid.Row="1"
+                                       Text="{Binding Rarity}"
+                                       TextColor="{StaticResource TextSecondary}"
+                                       FontSize="11"
+                                       IsVisible="{Binding HasRarity}"/>
+
+                                <!-- Row 2: Quantity + Tag pill (pas de prix CM/TCG ni de détail par
+                                     langue pour le JP, contrairement à CardItem EN). -->
+                                <Grid Grid.Row="2" ColumnDefinitions="36,36,36,*" ColumnSpacing="4">
+                                    <Button Grid.Column="0"
+                                            Text="−"
+                                            Command="{Binding DecrementCommand}"
+                                            FontSize="18" Padding="0"
+                                            WidthRequest="36" HeightRequest="36"
+                                            BackgroundColor="{StaticResource AccentColor}"
+                                            TextColor="{StaticResource TextPrimary}"
+                                            CornerRadius="6"/>
+                                    <Label Grid.Column="1"
+                                           Text="{Binding Quantity}"
+                                           TextColor="{StaticResource TextPrimary}"
+                                           FontSize="15" FontAttributes="Bold"
+                                           HorizontalTextAlignment="Center"
+                                           VerticalOptions="Center"/>
+                                    <Button Grid.Column="2"
+                                            Text="+"
+                                            Command="{Binding IncrementCommand}"
+                                            FontSize="18" Padding="0"
+                                            WidthRequest="36" HeightRequest="36"
+                                            BackgroundColor="{StaticResource AccentColor}"
+                                            TextColor="{StaticResource TextPrimary}"
+                                            CornerRadius="6"/>
+
+                                    <Border Grid.Column="3"
+                                            BackgroundColor="{StaticResource AccentColor}"
+                                            StrokeThickness="0"
+                                            HorizontalOptions="End"
+                                            VerticalOptions="Center"
+                                            Padding="8,4">
+                                        <Border.StrokeShape>
+                                            <RoundRectangle CornerRadius="10"/>
+                                        </Border.StrokeShape>
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer Tapped="OnTagPillTapped"/>
+                                        </Border.GestureRecognizers>
+                                        <HorizontalStackLayout Spacing="5">
+                                            <Border BackgroundColor="{Binding TagDotColor}"
+                                                    WidthRequest="10" HeightRequest="10"
+                                                    StrokeThickness="0"
+                                                    VerticalOptions="Center">
+                                                <Border.StrokeShape>
+                                                    <RoundRectangle CornerRadius="3"/>
+                                                </Border.StrokeShape>
+                                            </Border>
+                                            <Label Text="{Binding TagLabel}"
+                                                   TextColor="{StaticResource TextSecondary}"
+                                                   FontSize="10"
+                                                   VerticalOptions="Center"/>
+                                        </HorizontalStackLayout>
+                                    </Border>
+                                </Grid>
+
+                                <!-- Row 3: Holo pill -->
+                                <Border Grid.Row="3"
+                                        BackgroundColor="{StaticResource AccentColor}"
+                                        Opacity="{Binding HoloOpacity}"
+                                        StrokeThickness="0"
+                                        HorizontalOptions="Start"
+                                        Padding="8,4"
+                                        IsVisible="{Binding IsOwned}">
+                                    <Border.StrokeShape>
+                                        <RoundRectangle CornerRadius="10"/>
+                                    </Border.StrokeShape>
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding ToggleHoloCommand}"/>
+                                    </Border.GestureRecognizers>
+                                    <Label Text="✦ Holo" TextColor="{StaticResource TextPrimary}" FontSize="10" FontAttributes="Bold"/>
+                                </Border>
+
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+
+            <CollectionView.EmptyView>
+                <Label Text="{Binding EmptyStateText}"
+                       TextColor="{StaticResource TextSecondary}"
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center"
+                       FontSize="14"
+                       Margin="32"
+                       IsVisible="{Binding HasNoCards}"/>
+            </CollectionView.EmptyView>
+
+        </CollectionView>
+
+        <ActivityIndicator Grid.Row="2"
+                           IsRunning="{Binding IsBusy}"
+                           IsVisible="{Binding IsBusy}"
+                           Color="{StaticResource HighlightColor}"
+                           VerticalOptions="Center"
+                           HorizontalOptions="Center"/>
+
+    </Grid>
+
+</ContentPage>

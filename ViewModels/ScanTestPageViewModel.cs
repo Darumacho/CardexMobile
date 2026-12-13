@@ -151,7 +151,7 @@ public partial class ScanTestPageViewModel(CardScanService scanService) : Observ
     [RelayCommand]
     private async Task IncrementOwnedAsync(CardListItem item)
     {
-        item.OwnedQuantity = await scanService.IncrementOwnedAsync(item.CardId, item.SetId);
+        item.OwnedQuantity = await scanService.IncrementOwnedAsync(item.CardId, item.SetId, item.IsJapanese);
     }
 
     // Tap sur une ligne de résultat (liste plate ou dans une section de l'historique live) → set
@@ -159,8 +159,11 @@ public partial class ScanTestPageViewModel(CardScanService scanService) : Observ
     // même template est aussi utilisé dans un BindableLayout (historique live), qui n'a pas de
     // sélection — un seul mécanisme de navigation pour les deux cas.
     [RelayCommand]
-    private Task GoToSetAsync(CardListItem item) =>
-        Shell.Current.GoToAsync($"{nameof(CardexMobile.Pages.SetDetailPage)}?setId={item.SetId}&setName={Uri.EscapeDataString(item.SetName)}");
+    private Task GoToSetAsync(CardListItem item)
+    {
+        var route = item.IsJapanese ? nameof(CardexMobile.Pages.JpSetDetailPage) : nameof(CardexMobile.Pages.SetDetailPage);
+        return Shell.Current.GoToAsync($"{route}?setId={item.SetId}&setName={Uri.EscapeDataString(item.SetName)}");
+    }
 
     [RelayCommand]
     private async Task TakePhotoAsync()
