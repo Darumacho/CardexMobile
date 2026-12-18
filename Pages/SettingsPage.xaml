@@ -110,6 +110,20 @@
                         OnColor="{StaticResource HighlightColor}"/>
             </Grid>
 
+            <Grid ColumnDefinitions="*,Auto"
+                  Padding="16,10"
+                  BackgroundColor="{StaticResource PanelBackground}">
+                <Label Grid.Column="0"
+                       Text="Show original Japanese names instead of English translations"
+                       TextColor="{StaticResource TextPrimary}"
+                       FontSize="14"
+                       LineBreakMode="WordWrap"
+                       VerticalOptions="Center"/>
+                <Switch Grid.Column="1"
+                        IsToggled="{Binding ShowJapaneseNativeNames}"
+                        OnColor="{StaticResource HighlightColor}"/>
+            </Grid>
+
             <Label Text="COLLECTION BORDER COLOR"
                    TextColor="White"
                    FontSize="11"

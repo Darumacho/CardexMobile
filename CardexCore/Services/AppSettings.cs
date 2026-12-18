@@ -42,6 +42,23 @@ public class AppSettings
         JapaneseCatalogChanged?.Invoke();
     }
 
+    // Port du réglage desktop ShowJapaneseNativeNames (voir project_japanese_sets) : par défaut, les
+    // noms de sets/cartes affichés sont la traduction anglaise fournie par l'API Cardex (NameEn)
+    // quand elle existe — cette option force l'affichage du nom natif japonais à la place. Changé
+    // via SetShowJapaneseNativeNames (pas un setter direct) pour que les pages déjà affichées
+    // puissent se recharger, même changement de page sans navigation complète (voir
+    // JapaneseCatalogChanged ci-dessus).
+    public bool ShowJapaneseNativeNames { get; set; } = false;
+
+    public event Action? ShowJapaneseNativeNamesChanged;
+
+    public void SetShowJapaneseNativeNames(bool value)
+    {
+        ShowJapaneseNativeNames = value;
+        Save();
+        ShowJapaneseNativeNamesChanged?.Invoke();
+    }
+
     private static readonly JsonSerializerOptions _json = new() { WriteIndented = true };
 
     public static string FilePath { get; set; } = Path.Combine(

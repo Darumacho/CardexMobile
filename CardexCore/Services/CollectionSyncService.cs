@@ -28,22 +28,45 @@ public class CollectionSyncService
         // pas de notre ressort) — sur un réseau avec IPv6 actif, laisser le résolveur par défaut
         // choisir fait pendre la connexion jusqu'au timeout avant de retomber sur IPv4. Forcer la
         // résolution en IPv4 contourne le problème en attendant la correction du DNS.
+        //
+        // Repli obligatoire (voir incident 2026-12-18, CardexApiService) : sur certains réseaux/
+        // résolveurs, la requête DNS A-only explicite échoue totalement alors que la résolution par
+        // défaut du système fonctionne — sans repli, ça fait échouer toute synchro silencieusement.
         var handler = new SocketsHttpHandler
         {
             ConnectCallback = async (context, cancellationToken) =>
             {
-                var addresses = await Dns.GetHostAddressesAsync(
-                    context.DnsEndPoint.Host, AddressFamily.InterNetwork, cancellationToken);
-                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
                 try
                 {
-                    await socket.ConnectAsync(new IPEndPoint(addresses[0], context.DnsEndPoint.Port), cancellationToken);
-                    return new NetworkStream(socket, ownsSocket: true);
+                    var addresses = await Dns.GetHostAddressesAsync(
+                        context.DnsEndPoint.Host, AddressFamily.InterNetwork, cancellationToken);
+                    if (addresses.Length == 0) throw new SocketException((int)SocketError.HostNotFound);
+
+                    var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                    try
+                    {
+                        await socket.ConnectAsync(new IPEndPoint(addresses[0], context.DnsEndPoint.Port), cancellationToken);
+                        return new NetworkStream(socket, ownsSocket: true);
+                    }
+                    catch
+                    {
+                        socket.Dispose();
+                        throw;
+                    }
                 }
                 catch
                 {
-                    socket.Dispose();
-                    throw;
+                    var fallback = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                    try
+                    {
+                        await fallback.ConnectAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, cancellationToken);
+                        return new NetworkStream(fallback, ownsSocket: true);
+                    }
+                    catch
+                    {
+                        fallback.Dispose();
+                        throw;
+                    }
                 }
             }
         };

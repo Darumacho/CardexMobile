@@ -112,6 +112,10 @@ public partial class SetsPageViewModel : ObservableObject
         _settings = settings;
     }
 
+    // Port du réglage desktop ShowJapaneseNativeNames (voir project_japanese_sets).
+    private string ResolveJpName(string nativeName, string? nameEn) =>
+        _settings.ShowJapaneseNativeNames || string.IsNullOrEmpty(nameEn) ? nativeName : nameEn;
+
     [RelayCommand]
     public async Task LoadAsync()
     {
@@ -217,7 +221,7 @@ public partial class SetsPageViewModel : ObservableObject
                 .Select(s => new SetItem
                 {
                     SetId = s.SetId,
-                    Name = string.IsNullOrEmpty(s.NameEn) ? s.Name : s.NameEn,
+                    Name = ResolveJpName(s.Name, s.NameEn),
                     LogoUrl = s.LogoUrl, SymbolUrl = s.SymbolUrl, Total = s.Total,
                     OwnedCount = ownedBySet.GetValueOrDefault(s.SetId),
                     BorderColorHex = _settings.CollectionBorderColor,

@@ -25,6 +25,7 @@ public partial class SettingsPageViewModel : ObservableObject
     [ObservableProperty] private bool   _showStats;
     [ObservableProperty] private bool   _statsTeamMode;
     [ObservableProperty] private bool   _showSetIconInSearch;
+    [ObservableProperty] private bool   _showJapaneseNativeNames;
     [ObservableProperty] private string _collectionBorderColor = "#3a7fc1";
     [ObservableProperty] private string _collectionSyncApiKey = "";
     [ObservableProperty] private bool   _isSyncing;
@@ -51,6 +52,7 @@ public partial class SettingsPageViewModel : ObservableObject
         _showStats = settings.ShowStats;
         _statsTeamMode = settings.StatsTeamMode;
         _showSetIconInSearch = settings.ShowSetIconInSearch;
+        _showJapaneseNativeNames = settings.ShowJapaneseNativeNames;
         _collectionBorderColor = settings.CollectionBorderColor;
         _collectionSyncApiKey = settings.CollectionSyncApiKey ?? "";
 
@@ -133,6 +135,8 @@ public partial class SettingsPageViewModel : ObservableObject
         _settings.ShowSetIconInSearch = value;
         _settings.Save();
     }
+
+    partial void OnShowJapaneseNativeNamesChanged(bool value) => _settings.SetShowJapaneseNativeNames(value);
 
     partial void OnCollectionSyncApiKeyChanged(string value)
     {

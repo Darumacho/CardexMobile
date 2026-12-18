@@ -106,6 +106,10 @@ public partial class CollectionPageViewModel : ObservableObject
         _statsExpanded        = ExpandedStateStore.Get("collection.stats", defaultValue: false);
     }
 
+    // Port du réglage desktop ShowJapaneseNativeNames (voir project_japanese_sets).
+    private string ResolveJpName(string nativeName, string? nameEn) =>
+        _settings.ShowJapaneseNativeNames || string.IsNullOrEmpty(nameEn) ? nativeName : nameEn;
+
     [RelayCommand]
     public async Task LoadAsync()
     {
@@ -195,7 +199,7 @@ public partial class CollectionPageViewModel : ObservableObject
         {
             var item = new SetItem
             {
-                SetId = s.SetId, Name = string.IsNullOrEmpty(s.NameEn) ? s.Name : s.NameEn,
+                SetId = s.SetId, Name = ResolveJpName(s.Name, s.NameEn),
                 LogoUrl = s.LogoUrl, Total = s.Total,
                 OwnedCount = ownedBySet.GetValueOrDefault(s.SetId),
                 BorderColorHex = _settings.CollectionBorderColor,
@@ -519,7 +523,7 @@ public partial class CollectionPageViewModel : ObservableObject
         var ids = setIds.Distinct().ToList();
         return await _db.CachedJpSets
             .Where(s => ids.Contains(s.SetId))
-            .ToDictionaryAsync(s => s.SetId, s => string.IsNullOrEmpty(s.NameEn) ? s.Name : s.NameEn);
+            .ToDictionaryAsync(s => s.SetId, s => ResolveJpName(s.Name, s.NameEn));
     }
 
     private static CardListItem ToCardListItem(CachedCard c, Dictionary<string, string> setNames, int ownedQuantity) => new()
@@ -529,9 +533,9 @@ public partial class CollectionPageViewModel : ObservableObject
         ImageUrl = c.ImageSmall, Rarity = c.Rarity, OwnedQuantity = ownedQuantity
     };
 
-    private static CardListItem ToJpCardListItem(CachedJpCard c, Dictionary<string, string> setNames, int ownedQuantity) => new()
+    private CardListItem ToJpCardListItem(CachedJpCard c, Dictionary<string, string> setNames, int ownedQuantity) => new()
     {
-        CardId = c.CardId, Name = string.IsNullOrEmpty(c.NameEn) ? c.Name : c.NameEn, Number = c.Number,
+        CardId = c.CardId, Name = ResolveJpName(c.Name, c.NameEn), Number = c.Number,
         SetId = c.SetId, SetName = setNames.GetValueOrDefault(c.SetId, c.SetId),
         ImageUrl = c.ImageSmall ?? "", Rarity = c.Rarity, OwnedQuantity = ownedQuantity,
         IsJapanese = true

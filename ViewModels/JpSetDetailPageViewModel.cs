@@ -82,6 +82,7 @@ public partial class JpCardItem : ObservableObject
 public partial class JpSetDetailPageViewModel : ObservableObject, IQueryAttributable
 {
     private readonly MobileAppDbContext _db;
+    private readonly AppSettings _settings;
 
     public ObservableCollection<JpCardItem> Cards { get; } = [];
     public ObservableCollection<TagItem> Tags { get; } = [];
@@ -143,10 +144,15 @@ public partial class JpSetDetailPageViewModel : ObservableObject, IQueryAttribut
         }
     }
 
-    public JpSetDetailPageViewModel(MobileAppDbContext db)
+    public JpSetDetailPageViewModel(MobileAppDbContext db, AppSettings settings)
     {
         _db = db;
+        _settings = settings;
     }
+
+    // Port du réglage desktop ShowJapaneseNativeNames (voir project_japanese_sets).
+    private string ResolveJpName(string nativeName, string? nameEn) =>
+        _settings.ShowJapaneseNativeNames || string.IsNullOrEmpty(nameEn) ? nativeName : nameEn;
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
@@ -223,7 +229,7 @@ public partial class JpSetDetailPageViewModel : ObservableObject, IQueryAttribut
                 var item = new JpCardItem
                 {
                     CardId = c.CardId,
-                    Name = string.IsNullOrEmpty(c.NameEn) ? c.Name : c.NameEn,
+                    Name = ResolveJpName(c.Name, c.NameEn),
                     Number = c.Number, SetId = c.SetId, ImageUrl = c.ImageSmall ?? "", Rarity = c.Rarity,
                     Quantity   = owned.GetValueOrDefault(c.CardId),
                     IsWanted   = wanted.Contains(c.CardId),

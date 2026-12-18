@@ -21,22 +21,47 @@ public class CardexApiService
         // laisser le résolveur par défaut choisir fait pendre chaque nouvelle connexion ~75s avant
         // de retomber sur IPv4. Même contournement que CollectionSyncService : forcer la résolution
         // en IPv4 + timeout court, en attendant la correction DNS côté hébergement.
+        //
+        // Repli obligatoire (voir incident 2026-12-18 : catalogue JP inchargeable malgré une clé API
+        // valide) : sur certains réseaux/résolveurs (DNS restrictif, VPN, etc.), la requête DNS A-only
+        // explicite échoue complètement (aucune adresse IPv4 renvoyée) alors que la résolution par
+        // défaut du système fonctionne très bien — sans repli, ça fait échouer silencieusement TOUS
+        // les appels à cette API (capturés par les try/catch vides plus bas), peu importe la clé.
         var handler = new SocketsHttpHandler
         {
             ConnectCallback = async (context, cancellationToken) =>
             {
-                var addresses = await Dns.GetHostAddressesAsync(
-                    context.DnsEndPoint.Host, AddressFamily.InterNetwork, cancellationToken);
-                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
                 try
                 {
-                    await socket.ConnectAsync(new IPEndPoint(addresses[0], context.DnsEndPoint.Port), cancellationToken);
-                    return new NetworkStream(socket, ownsSocket: true);
+                    var addresses = await Dns.GetHostAddressesAsync(
+                        context.DnsEndPoint.Host, AddressFamily.InterNetwork, cancellationToken);
+                    if (addresses.Length == 0) throw new SocketException((int)SocketError.HostNotFound);
+
+                    var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                    try
+                    {
+                        await socket.ConnectAsync(new IPEndPoint(addresses[0], context.DnsEndPoint.Port), cancellationToken);
+                        return new NetworkStream(socket, ownsSocket: true);
+                    }
+                    catch
+                    {
+                        socket.Dispose();
+                        throw;
+                    }
                 }
                 catch
                 {
-                    socket.Dispose();
-                    throw;
+                    var fallback = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                    try
+                    {
+                        await fallback.ConnectAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, cancellationToken);
+                        return new NetworkStream(fallback, ownsSocket: true);
+                    }
+                    catch
+                    {
+                        fallback.Dispose();
+                        throw;
+                    }
                 }
             }
         };
@@ -57,7 +82,7 @@ public class CardexApiService
             var page = 1;
             while (true)
             {
-                var response = await _http.GetStringAsync($"sets?pageSize=250&page={page}");
+                var response = await GetWithRetryAsync($"sets?pageSize=250&page={page}");
                 var result = JsonSerializer.Deserialize<PagedResult<CardexApiSet>>(response, _json);
                 if (result is null || result.Items.Count == 0) break;
                 all.AddRange(result.Items);
@@ -78,7 +103,7 @@ public class CardexApiService
             var page = 1;
             while (true)
             {
-                var response = await _http.GetStringAsync($"sets/{setId}/cards?pageSize=250&page={page}");
+                var response = await GetWithRetryAsync($"sets/{setId}/cards?pageSize=250&page={page}");
                 var result = JsonSerializer.Deserialize<PagedResult<CardexApiCard>>(response, _json);
                 if (result is null || result.Items.Count == 0) break;
                 all.AddRange(result.Items);
@@ -91,15 +116,27 @@ public class CardexApiService
     }
 
     // Catalogue japonais (étape 1, consultation seule — port du desktop Cardwatcher). L'API renvoie
-    // parfois 429 sous forte charge ; GetWithRetryAsync absorbe ça avec un petit backoff plutôt que
-    // de faire échouer tout le chargement d'un set.
-    private async Task<string> GetWithRetryAsync(string path, int maxAttempts = 4)
+    // parfois 429 sous forte charge (clé catalogue partagée par tous les installs — voir incident
+    // 2026-12-18 : "No sets found" malgré une clé valide, en fait un 429 jamais remonté car avalé par
+    // le catch silencieux de l'appelant) ; GetWithRetryAsync absorbe ça avec un backoff plus patient,
+    // et respecte Retry-After si le serveur le fournit plutôt que de deviner un délai fixe.
+    private async Task<string> GetWithRetryAsync(string path, int maxAttempts = 6)
     {
         for (var attempt = 1; ; attempt++)
         {
-            try { return await _http.GetStringAsync(path); }
-            catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests && attempt < maxAttempts)
-            { await Task.Delay(TimeSpan.FromSeconds(1.5 * attempt)); }
+            var response = await _http.GetAsync(path);
+            if (response.IsSuccessStatusCode)
+                return await response.Content.ReadAsStringAsync();
+
+            if (response.StatusCode == HttpStatusCode.TooManyRequests && attempt < maxAttempts)
+            {
+                var delay = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(2 * attempt);
+                await Task.Delay(delay);
+                continue;
+            }
+
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadAsStringAsync();
         }
     }
 

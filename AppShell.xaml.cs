@@ -17,7 +17,7 @@ public partial class AppShell : Shell
         var settings = IPlatformApplication.Current?.Services.GetService<AppSettings>();
         if (settings is not null)
             CatalogLanguageMenuItem.Text = settings.JapaneseCatalog
-                ? "🇬🇧 Switch to English sets" : "🇯🇵 Switch to Japanese sets";
+                ? "Switch to English sets" : "Switch to Japanese sets";
     }
 
     // Toggle de catalogue (étape 1, consultation seule — voir project_japanese_sets côté desktop) :
@@ -29,7 +29,7 @@ public partial class AppShell : Shell
         if (settings is null) return;
         settings.ToggleJapaneseCatalog();
         CatalogLanguageMenuItem.Text = settings.JapaneseCatalog
-            ? "🇬🇧 Switch to English sets" : "🇯🇵 Switch to Japanese sets";
+            ? "Switch to English sets" : "Switch to Japanese sets";
     }
 
     // Action directe depuis le burger menu (pas de navigation vers une page) — réutilise

@@ -18,6 +18,11 @@ public partial class SetsPage : ContentPage
     // l'occasion de se redéclencher entre-temps (voir OnCatalogLanguageChanged).
     private bool _loadedJapanese;
 
+    // Même logique que _loadedJapanese, pour ShowJapaneseNativeNames (voir OnShowJapaneseNativeNamesChanged) :
+    // sans ça, revenir sur cette page après avoir juste basculé l'option dans Settings (langue du
+    // catalogue inchangée) ne redéclencherait qu'un RefreshCountsAsync, qui ne reconstruit pas les noms.
+    private bool _loadedNativeNames;
+
     public SetsPage(SetsPageViewModel vm, AppSettings settings, MobileAppDbContext db, DbInitializer dbInit)
     {
         InitializeComponent();
@@ -31,6 +36,7 @@ public partial class SetsPage : ContentPage
         // MenuItem ne déclenche ni OnDisappearing ni OnAppearing) — sans cet abonnement, le
         // catalogue resterait affiché dans l'ancienne langue jusqu'à une navigation complète.
         _settings.JapaneseCatalogChanged += OnCatalogLanguageChanged;
+        _settings.ShowJapaneseNativeNamesChanged += OnShowJapaneseNativeNamesChanged;
     }
 
     private void OnCatalogLanguageChanged()
@@ -40,9 +46,16 @@ public partial class SetsPage : ContentPage
             _ = ReloadForCurrentLanguageAsync();
     }
 
+    private void OnShowJapaneseNativeNamesChanged()
+    {
+        if (_settings.JapaneseCatalog && Shell.Current?.CurrentPage == this)
+            _ = ReloadForCurrentLanguageAsync();
+    }
+
     private async Task ReloadForCurrentLanguageAsync()
     {
         _loadedJapanese = _settings.JapaneseCatalog;
+        _loadedNativeNames = _settings.ShowJapaneseNativeNames;
         await _vm.LoadAsync();
     }
 
@@ -50,7 +63,8 @@ public partial class SetsPage : ContentPage
     {
         base.OnAppearing();
         Title = _settings.JapaneseCatalog ? "Sets (JP)" : "Sets";
-        if (_vm.Groups.Count == 0 || _loadedJapanese != _settings.JapaneseCatalog)
+        if (_vm.Groups.Count == 0 || _loadedJapanese != _settings.JapaneseCatalog ||
+            (_settings.JapaneseCatalog && _loadedNativeNames != _settings.ShowJapaneseNativeNames))
             await ReloadForCurrentLanguageAsync();
         else
             await _vm.RefreshCountsAsync();

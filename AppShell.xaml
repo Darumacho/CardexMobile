@@ -3,6 +3,7 @@
        xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
        xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
        xmlns:pages="clr-namespace:CardexMobile.Pages"
+       xmlns:conv="clr-namespace:CardexMobile.Converters"
        Title="Cardex"
        BackgroundColor="{StaticResource AccentColor}"
        FlyoutBehavior="Flyout"
@@ -11,6 +12,11 @@
        Shell.TabBarForegroundColor="{StaticResource TextPrimary}"
        Shell.TabBarTitleColor="{StaticResource TextPrimary}"
        Shell.TabBarUnselectedColor="{StaticResource TextSecondary}">
+
+    <Shell.Resources>
+        <conv:MenuItemIconConverter x:Key="MenuItemIconConverter"/>
+        <conv:MenuItemHasNoIconConverter x:Key="MenuItemHasNoIconConverter"/>
+    </Shell.Resources>
 
     <!-- Style des entrées du burger menu : icône + texte blanc gras (par défaut le texte du
          flyout hérite d'une couleur sombre peu lisible sur PanelBackground). -->
@@ -68,12 +74,21 @@
     </FlyoutItem>
 
     <!-- Action directe (pas de navigation) : même style icône+texte que les FlyoutItem ci-dessus,
-         mais via Shell.MenuItemTemplate puisque MenuItem n'expose pas FlyoutIcon/Title. -->
+         mais via Shell.MenuItemTemplate puisque MenuItem n'expose pas FlyoutIcon/Title (et Shell ne
+         supporte pas de MenuItemTemplateSelector). L'icône est routée via {Binding Text} plutôt que
+         IconImageSource : confirmé par uiautomator dump le 2026-12-18 que le BindingContext exposé
+         par le flyout pour un MenuItem ne transmet pas IconImageSource (toujours null, même posée en
+         XAML) — seul Text est fiable, voir MenuItemIconConverter. L'Image est vide (donc
+         transparente) pour "Sync collection", laissant voir le Label emoji 🔄 derrière. -->
     <Shell.MenuItemTemplate>
         <DataTemplate>
             <Grid ColumnDefinitions="32,*" ColumnSpacing="16" Padding="20,16">
                 <Label Grid.Column="0" Text="🔄" FontSize="20"
+                       IsVisible="{Binding Text, Converter={StaticResource MenuItemHasNoIconConverter}}"
                        HorizontalOptions="Center" VerticalOptions="Center"/>
+                <Image Grid.Column="0" Source="{Binding Text, Converter={StaticResource MenuItemIconConverter}}"
+                       WidthRequest="24" HeightRequest="24" Aspect="AspectFit"
+                       VerticalOptions="Center"/>
                 <Label Grid.Column="1" Text="{Binding Text}" TextColor="White"
                        FontAttributes="Bold" FontSize="16" VerticalOptions="Center"/>
             </Grid>
@@ -83,7 +98,9 @@
     <MenuItem Text="Sync collection" Clicked="OnSyncMenuItemClicked"/>
 
     <!-- Toggle de catalogue EN/JP (étape 1, consultation seule) — le Text initial est corrigé dans
-         AppShell.xaml.cs selon AppSettings.JapaneseCatalog au démarrage. -->
-    <MenuItem x:Name="CatalogLanguageMenuItem" Text="🇯🇵 Switch to Japanese sets" Clicked="OnCatalogLanguageMenuItemClicked"/>
+         AppShell.xaml.cs selon AppSettings.JapaneseCatalog au démarrage (voir MenuItemIconConverter
+         pour l'icône, routée via Text plutôt que IconImageSource). -->
+    <MenuItem x:Name="CatalogLanguageMenuItem" Text="Switch to Japanese sets"
+              Clicked="OnCatalogLanguageMenuItemClicked"/>
 
 </Shell>

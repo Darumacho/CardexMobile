@@ -302,16 +302,19 @@ public class CardScanService(MobileAppDbContext db, DbInitializer dbInit, AppSet
         return (detectedName, matches);
     }
 
-    private static string DisplayJpName(CachedJpCard card) => string.IsNullOrEmpty(card.NameEn) ? card.Name : card.NameEn;
+    private string DisplayJpName(CachedJpCard card) => ResolveJpName(card.Name, card.NameEn);
 
-    private static CardListItem ToJpCardListItem(CachedJpCard card, CachedJpSet? set, Dictionary<string, int> ownedQty) =>
+    private string ResolveJpName(string nativeName, string? nameEn) =>
+        settings.ShowJapaneseNativeNames || string.IsNullOrEmpty(nameEn) ? nativeName : nameEn;
+
+    private CardListItem ToJpCardListItem(CachedJpCard card, CachedJpSet? set, Dictionary<string, int> ownedQty) =>
         new()
         {
             CardId = card.CardId,
             Name = DisplayJpName(card),
             Number = card.Number,
             SetId = card.SetId,
-            SetName = set is null ? card.SetId : (string.IsNullOrEmpty(set.NameEn) ? set.Name : set.NameEn),
+            SetName = set is null ? card.SetId : ResolveJpName(set.Name, set.NameEn),
             ImageUrl = card.ImageSmall ?? "",
             Rarity = card.Rarity,
             OwnedQuantity = ownedQty.GetValueOrDefault(card.CardId),
