@@ -4,6 +4,7 @@ using Cardex.Services;
 using CardexMobile.Data;
 using CardexMobile.Services;
 using CommunityToolkit.Maui.Alerts;
+using Microsoft.Maui.Storage;
 using System.Collections.ObjectModel;
 
 namespace CardexMobile.ViewModels;
@@ -17,6 +18,7 @@ public partial class SettingsPageViewModel : ObservableObject
     private readonly MobileAppDbContext _db;
     private readonly DbInitializer _dbInit;
     private readonly MobileUpdateService _updateService;
+    private readonly CsvExportService _csvExport;
 
     public IReadOnlyList<ColorSwatch> BorderColorSwatches => ColorSwatch.Palette;
     public ObservableCollection<LanguageOptionViewModel> LanguageOptions { get; } = [];
@@ -32,6 +34,8 @@ public partial class SettingsPageViewModel : ObservableObject
     [ObservableProperty] private MobileUpdateInfo? _pendingUpdate;
     [ObservableProperty] private bool   _isUpdating;
     [ObservableProperty] private int    _updateProgress;
+    [ObservableProperty] private bool   _isExportingCsv;
+    [ObservableProperty] private bool   _isBackingUp;
 
     public bool HasUpdate => PendingUpdate is not null;
     public double UpdateProgressFraction => UpdateProgress / 100.0;
@@ -42,12 +46,13 @@ public partial class SettingsPageViewModel : ObservableObject
         ? $"Last synced {at.ToLocalTime():dd/MM/yyyy HH:mm} (from {_settings.LastCollectionSyncOrigin})"
         : "Never synced yet";
 
-    public SettingsPageViewModel(AppSettings settings, MobileAppDbContext db, DbInitializer dbInit, MobileUpdateService updateService)
+    public SettingsPageViewModel(AppSettings settings, MobileAppDbContext db, DbInitializer dbInit, MobileUpdateService updateService, CsvExportService csvExport)
     {
         _settings = settings;
         _db = db;
         _dbInit = dbInit;
         _updateService = updateService;
+        _csvExport = csvExport;
         _showMyCollection = settings.ShowMyCollection;
         _showStats = settings.ShowStats;
         _statsTeamMode = settings.StatsTeamMode;
@@ -244,5 +249,112 @@ public partial class SettingsPageViewModel : ObservableObject
         await syncService.ApplyCollectionJsonAsync(json);
 
         _ = Toast.Make($"Collection restored from backup ({latest.LastWriteTime:dd/MM/yyyy HH:mm}).").Show();
+    }
+
+    // Même 4 modes que desktop (voir CsvExportService) — pas de choix de format Cardmarket/
+    // TCGPlayer ni de filtre par set comme sur desktop, v1 volontairement réduite sur ces deux
+    // points. DisplayActionSheet plutôt qu'un Picker XAML : même mécanisme déjà utilisé pour le
+    // choix de tag (JpSetDetailPage.xaml.cs), pas de nouveau contrôle à introduire.
+    [RelayCommand]
+    private async Task ExportCsvAsync()
+    {
+        var choice = await Shell.Current.DisplayActionSheet(
+            "Export CSV", "Cancel", null,
+            "My Collection", "Wanted", "Duplicates", "Missing");
+        if (string.IsNullOrEmpty(choice) || choice == "Cancel") return;
+
+        var mode = choice switch
+        {
+            "Wanted" => CsvExportMode.Wanted,
+            "Duplicates" => CsvExportMode.Duplicates,
+            "Missing" => CsvExportMode.Missing,
+            _ => CsvExportMode.Collection
+        };
+
+        IsExportingCsv = true;
+        try
+        {
+            await _dbInit.ReadyTask;
+            var count = await _csvExport.ExportAsync(mode);
+            if (count == 0)
+                await Shell.Current.DisplayAlert("Export CSV", "Nothing to export for this selection.", "OK");
+            else
+                _ = Toast.Make($"📄 Exported {count} card(s) to Downloads/").Show();
+        }
+        catch (Exception ex)
+        {
+            await Shell.Current.DisplayAlert("Export failed", ex.Message, "OK");
+        }
+        finally
+        {
+            IsExportingCsv = false;
+        }
+    }
+
+    private static readonly FilePickerFileType JsonFileType = new(
+        new Dictionary<DevicePlatform, IEnumerable<string>> { { DevicePlatform.Android, new[] { "application/json" } } });
+
+    // Backup/restore manuels — équivalent mobile de MainViewModel.BackupCollectionAsync/
+    // RestoreCollectionAsync (desktop), mais au format JSON déjà utilisé par la synchro
+    // (CollectionSyncService.BuildCollectionJsonAsync/ApplyCollectionJsonAsync) plutôt que
+    // l'ancien format ".cardex" desktop : plus riche (inclut déjà cartes JP, tags, achievements),
+    // et évite de maintenir un second schéma de sauvegarde côté mobile.
+    [RelayCommand]
+    private async Task BackupNowAsync()
+    {
+        IsBackingUp = true;
+        try
+        {
+            await _dbInit.ReadyTask;
+            var syncService = new CollectionSyncService(_db, _settings, string.Empty);
+            var json = await syncService.BuildCollectionJsonAsync();
+            var count = CollectionSyncService.CountOwnedCards(json);
+            await DownloadsFileWriter.WriteAsync($"cardex_backup_{DateTime.Now:yyyyMMdd_HHmmss}.json", "application/json", json);
+            _ = Toast.Make($"💾 Backup saved ({count} owned card(s)) to Downloads/").Show();
+        }
+        catch (Exception ex)
+        {
+            await Shell.Current.DisplayAlert("Backup failed", ex.Message, "OK");
+        }
+        finally
+        {
+            IsBackingUp = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RestoreFromFileAsync()
+    {
+        try
+        {
+            var file = await FilePicker.Default.PickAsync(new PickOptions
+            {
+                PickerTitle = "Select a Cardex backup",
+                FileTypes = JsonFileType
+            });
+            if (file is null) return;
+
+            using var stream = await file.OpenReadAsync();
+            using var reader = new StreamReader(stream);
+            var json = await reader.ReadToEndAsync();
+            var ownedCount = CollectionSyncService.CountOwnedCards(json);
+
+            var confirmed = await Shell.Current.DisplayAlert(
+                "Restore collection",
+                $"Restore this backup ({ownedCount} owned card(s))?\n\n" +
+                "This will replace your current collection, wants, tags and achievements.",
+                "Restore", "Cancel");
+            if (!confirmed) return;
+
+            await _dbInit.ReadyTask;
+            var syncService = new CollectionSyncService(_db, _settings, string.Empty);
+            await syncService.ApplyCollectionJsonAsync(json);
+
+            _ = Toast.Make("Collection restored from backup.").Show();
+        }
+        catch (Exception ex)
+        {
+            await Shell.Current.DisplayAlert("Restore failed", ex.Message, "OK");
+        }
     }
 }

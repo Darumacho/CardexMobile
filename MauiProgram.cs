@@ -53,6 +53,7 @@ public static class MauiProgram
         builder.Services.AddTransient<TagsPage>();
         builder.Services.AddTransient<StatsPage>();
         builder.Services.AddTransient<CardScanService>();
+        builder.Services.AddTransient<CsvExportService>();
         builder.Services.AddTransient<JapaneseOcrService>();
         builder.Services.AddTransient<ScanTestPageViewModel>();
         builder.Services.AddTransient<ScanTestPage>();

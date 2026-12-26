@@ -225,44 +225,7 @@ public partial class CollectionPageViewModel : ObservableObject
     {
         var ownedSetIds = await _db.OwnedCards.Where(o => o.Quantity > 0).Select(o => o.SetId).Distinct().ToListAsync();
         if (ownedSetIds.Count == 0) return;
-
-        var cachedSetIds = (await _db.CachedCards.Select(c => c.SetId).Distinct().ToListAsync()).ToHashSet();
-        var missingSetIds = ownedSetIds.Where(id => !cachedSetIds.Contains(id)).ToList();
-        if (missingSetIds.Count == 0) return;
-
-        foreach (var setId in missingSetIds)
-        {
-            try
-            {
-                // ReconcileAsync persiste déjà lui-même le fallback (voir son implémentation) — ne
-                // pas le réajouter ici, sous peine de conflit de clé primaire au SaveChanges plus bas.
-                var reconciled = await CompletionSeeder.ReconcileAsync(_db, setId, []);
-                if (reconciled is not null) continue;
-
-                var apiCards = await _tcgService.GetCardsAsync(setId);
-                var order = 0;
-                var newCached = apiCards.Select(c => new CachedCard
-                {
-                    CardId = c.Id, SetId = setId, Name = c.Name, Number = c.Number,
-                    ImageSmall = c.Images.Small, ImageLarge = c.Images.Large,
-                    Rarity = c.Rarity, SortOrder = order++, Supertype = c.Supertype,
-                    CmLow  = c.Cardmarket?.Prices?.LowPrice,
-                    TcgLow = c.Tcgplayer?.Prices?.Values.FirstOrDefault()?.Low,
-                    CmUrl  = c.Cardmarket?.Url,
-                    TcgUrl = c.Tcgplayer?.Url
-                }).ToList();
-                _db.CachedCards.AddRange(newCached);
-                await _db.SaveChangesAsync();
-            }
-            catch
-            {
-                // best-effort : set indisponible/API down ou conflit ponctuel, retenté au prochain
-                // chargement — ne doit pas faire perdre le rattrapage des autres sets. Clear
-                // indispensable : sans ça, les entités de CE set restent trackées "Added" malgré
-                // l'échec et referaient échouer le SaveChanges du PROCHAIN set traité.
-                _db.ChangeTracker.Clear();
-            }
-        }
+        await CatalogGapFiller.EnsureCachedCardsAsync(_db, _tcgService, ownedSetIds);
     }
 
     // Pendant mobile de MainViewModel.RefreshStatsAsync desktop. Pas d'arbre Series en mémoire ici

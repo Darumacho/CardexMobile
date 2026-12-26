@@ -15,6 +15,10 @@
 	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 	<uses-permission android:name="android.permission.INTERNET" />
 	<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+	<!-- Export CSV vers Downloads/ (CsvExportService) : seulement nécessaire en repli pré-API 29
+	     (MediaStore.Downloads n'existe pas encore) — maxSdkVersion évite de la demander pour rien
+	     sur les versions récentes, qui passent par MediaStore sans aucune permission. -->
+	<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 	<!-- Lecteur OCR (scan de carte, en test) -->
 	<uses-permission android:name="android.permission.CAMERA" />
 	<uses-feature android:name="android.hardware.camera" android:required="false" />

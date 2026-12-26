@@ -2,10 +2,15 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:CardexMobile.ViewModels"
+             xmlns:conv="clr-namespace:CardexMobile.Converters"
              x:Class="CardexMobile.Pages.SettingsPage"
              x:DataType="vm:SettingsPageViewModel"
              Title="Settings"
              BackgroundColor="{StaticResource PageBackground}">
+
+    <ContentPage.Resources>
+        <conv:InvertedBoolConverter x:Key="InvertedBoolConverter"/>
+    </ContentPage.Resources>
 
     <!-- Grid à 3 colonnes (icône / texte / repère vide de même largeur) pour que le TEXTE soit
          visuellement centré dans la barre de titre, pas le bloc icône+texte dans son ensemble. -->
@@ -230,6 +235,53 @@
                    TextColor="{StaticResource TextSecondary}"
                    FontSize="12"
                    Padding="16,0,16,0"/>
+
+            <Label Text="BACKUP"
+                   TextColor="White"
+                   FontSize="11"
+                   FontAttributes="Bold"
+                   CharacterSpacing="1"
+                   Padding="16,18,16,4"/>
+
+            <Label Text="Saves or restores your collection, wants, tags and achievements as a local file — independent of Sync."
+                   TextColor="{StaticResource TextSecondary}"
+                   FontSize="12"
+                   Padding="16,0,16,10"/>
+
+            <Button Text="💾  Backup now"
+                    Command="{Binding BackupNowCommand}"
+                    IsEnabled="{Binding IsBackingUp, Converter={StaticResource InvertedBoolConverter}}"
+                    BackgroundColor="{StaticResource PanelBackground}"
+                    TextColor="{StaticResource TextPrimary}"
+                    HorizontalOptions="Start"
+                    Margin="16,0,16,6"/>
+
+            <Button Text="📂  Restore from file"
+                    Command="{Binding RestoreFromFileCommand}"
+                    BackgroundColor="{StaticResource PanelBackground}"
+                    TextColor="{StaticResource TextPrimary}"
+                    HorizontalOptions="Start"
+                    Margin="16,0,16,10"/>
+
+            <Label Text="EXPORT"
+                   TextColor="White"
+                   FontSize="11"
+                   FontAttributes="Bold"
+                   CharacterSpacing="1"
+                   Padding="16,18,16,4"/>
+
+            <Label Text="Exports to a CSV file (choose My Collection, Wanted, Duplicates or Missing), saved directly in your phone's Downloads folder."
+                   TextColor="{StaticResource TextSecondary}"
+                   FontSize="12"
+                   Padding="16,0,16,10"/>
+
+            <Button Text="📄  Export to CSV"
+                    Command="{Binding ExportCsvCommand}"
+                    IsEnabled="{Binding IsExportingCsv, Converter={StaticResource InvertedBoolConverter}}"
+                    BackgroundColor="{StaticResource PanelBackground}"
+                    TextColor="{StaticResource TextPrimary}"
+                    HorizontalOptions="Start"
+                    Margin="16,0,16,10"/>
 
         </VerticalStackLayout>
     </ScrollView>
