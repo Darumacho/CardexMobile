@@ -50,6 +50,11 @@ public class AppSettings
     // JapaneseCatalogChanged ci-dessus).
     public bool ShowJapaneseNativeNames { get; set; } = false;
 
+    // Protège JpOwnershipMigration.RunAsync (Data/JpOwnershipMigration.cs) : certaines cartes JP ont
+    // été possédées via OwnedCards (EN) au lieu de OwnedJpCards par le passé (voir incident
+    // 2026-12-26) — migré une fois pour toutes par installation plutôt qu'à chaque démarrage.
+    public bool JpOwnershipMigrated { get; set; } = false;
+
     public event Action? ShowJapaneseNativeNamesChanged;
 
     public void SetShowJapaneseNativeNames(bool value)

@@ -139,6 +139,7 @@ public partial class CollectionPageViewModel : ObservableObject
     private async Task LoadEnglishAsync()
     {
         await EnsureCachedCardsForOwnedSetsAsync();
+        await JpOwnershipMigration.RunAsync(_db, _settings);
 
         var ownedBySet = await _db.OwnedCards
             .Where(o => o.Quantity > 0)
