@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:CardexMobile.ViewModels"
+             x:Class="CardexMobile.Pages.PokedexPage"
+             x:DataType="vm:PokedexPageViewModel"
+             Title="Pokédex"
+             BackgroundColor="{StaticResource PageBackground}">
+
+    <Shell.TitleView>
+        <Image Source="appname.png"
+               HeightRequest="28"
+               Aspect="AspectFit"
+               HorizontalOptions="Center"/>
+    </Shell.TitleView>
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
+
+        <Label Grid.Row="0" Margin="16,10,16,4"
+               TextColor="{StaticResource TextSecondary}"
+               FontSize="12">
+            <Label.Text>
+                <MultiBinding StringFormat="{}{0} / {1} species caught">
+                    <Binding Path="OwnedCount"/>
+                    <Binding Path="TotalCount"/>
+                </MultiBinding>
+            </Label.Text>
+        </Label>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="10,0">
+            <SearchBar Grid.Column="0" Placeholder="Search name or #..."
+                       Text="{Binding SearchText}"
+                       TextColor="{StaticResource TextPrimary}"
+                       PlaceholderColor="{StaticResource TextSecondary}"
+                       BackgroundColor="{StaticResource PanelBackground}"/>
+            <Button Grid.Column="1" Text="Filters" FontSize="12" Padding="12,0"
+                    BackgroundColor="{StaticResource PanelBackground}"
+                    TextColor="{StaticResource TextPrimary}"
+                    Command="{Binding ToggleFilterPanelCommand}"/>
+        </Grid>
+
+        <!-- Puces de filtre Type/Génération, choix multiples (on tape pour activer/désactiver) —
+             cumulatif avec la recherche texte, pas exclusif. -->
+        <VerticalStackLayout Grid.Row="2" Margin="10,6,10,0" Spacing="6"
+                             IsVisible="{Binding IsFilterPanelVisible}">
+            <CollectionView ItemsSource="{Binding TypeOptions}" HeightRequest="22">
+                <CollectionView.ItemsLayout>
+                    <LinearItemsLayout Orientation="Horizontal" ItemSpacing="4"/>
+                </CollectionView.ItemsLayout>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PokedexFilterOption">
+                        <!-- Le badge type_*.png (200x40, voir Resources/Images) contient déjà la couleur,
+                             l'icône et le texte (même asset que les badges de PokedexDetailPage) : il
+                             sert de bouton à lui seul, pas de Label séparé. Sélection indiquée par
+                             opacité + contour plutôt que fond (le badge est déjà une pastille colorée
+                             opaque, un fond derrière ne se verrait pas). -->
+                        <Border Padding="2" StrokeShape="RoundRectangle 14" StrokeThickness="2"
+                                Stroke="Transparent">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnFilterChipTapped"/>
+                            </Border.GestureRecognizers>
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Stroke" Value="Transparent"/>
+                                    <Style.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                            <Setter Property="Stroke" Value="{StaticResource HighlightColor}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Image Source="{Binding IconFile}" HeightRequest="14" Aspect="AspectFit">
+                                <Image.Style>
+                                    <Style TargetType="Image">
+                                        <Setter Property="Opacity" Value="0.45"/>
+                                        <Style.Triggers>
+                                            <DataTrigger TargetType="Image" Binding="{Binding IsSelected}" Value="True">
+                                                <Setter Property="Opacity" Value="1"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Image.Style>
+                            </Image>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+            <CollectionView ItemsSource="{Binding GenerationOptions}" HeightRequest="38">
+                <CollectionView.ItemsLayout>
+                    <LinearItemsLayout Orientation="Horizontal" ItemSpacing="4"/>
+                </CollectionView.ItemsLayout>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PokedexFilterOption">
+                        <Border Padding="10,4" StrokeShape="RoundRectangle 14" StrokeThickness="1"
+                                Stroke="{StaticResource TextSecondary}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnFilterChipTapped"/>
+                            </Border.GestureRecognizers>
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="BackgroundColor" Value="Transparent"/>
+                                    <Style.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{StaticResource HighlightColor}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Label Text="{Binding Name}" FontSize="11" TextColor="{StaticResource TextPrimary}"/>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </VerticalStackLayout>
+
+        <CollectionView Grid.Row="3"
+                        ItemsSource="{Binding FilteredEntries}"
+                        BackgroundColor="{StaticResource PageBackground}">
+            <CollectionView.ItemsLayout>
+                <GridItemsLayout Orientation="Vertical" Span="4" VerticalItemSpacing="6" HorizontalItemSpacing="6"/>
+            </CollectionView.ItemsLayout>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:PokedexGridItem">
+                    <Border StrokeThickness="0"
+                            StrokeShape="RoundRectangle 6"
+                            BackgroundColor="{StaticResource PanelBackground}"
+                            Padding="4,8"
+                            Margin="2">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnEntryTapped"/>
+                        </Border.GestureRecognizers>
+                        <VerticalStackLayout Spacing="2">
+                            <Grid HeightRequest="48">
+                                <Image Source="{Binding Sprite}" HeightRequest="48" Aspect="AspectFit"
+                                       IsVisible="{Binding HasSprite}"/>
+                                <Label Text="?" FontSize="22" FontAttributes="Bold"
+                                       TextColor="{StaticResource TextSecondary}"
+                                       HorizontalOptions="Center" VerticalOptions="Center"
+                                       IsVisible="{Binding IsUnowned}"/>
+                            </Grid>
+                            <Label Text="{Binding DisplayNumber}" FontSize="9"
+                                   TextColor="{StaticResource TextSecondary}"
+                                   HorizontalOptions="Center"/>
+                            <Label Text="{Binding Name}" FontSize="10" FontAttributes="Bold"
+                                   TextColor="{StaticResource TextPrimary}"
+                                   HorizontalOptions="Center" HorizontalTextAlignment="Center"
+                                   LineBreakMode="TailTruncation"/>
+                        </VerticalStackLayout>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <ActivityIndicator Grid.Row="3" IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}"
+                           Color="{StaticResource HighlightColor}"
+                           VerticalOptions="Center" HorizontalOptions="Center"/>
+
+    </Grid>
+
+</ContentPage>

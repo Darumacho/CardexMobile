@@ -27,6 +27,18 @@
                        HorizontalOptions="Center"
                        Padding="16,8,16,12"/>
 
+                <!-- Les cartes japonaises sont suivies dans une table séparée (OwnedJpCards) et ne
+                     comptent pour aucun achievement ni les Stats (voir project_japanese_sets) —
+                     signalé ici pour que ça ne passe pas pour un oubli/bug (retour utilisateur du
+                     2026-12-28). -->
+                <Label Text="Note: Japanese cards are not yet counted towards achievements or stats."
+                       TextColor="{StaticResource TextSecondary}"
+                       FontSize="11"
+                       FontAttributes="Italic"
+                       HorizontalOptions="Center"
+                       HorizontalTextAlignment="Center"
+                       Padding="24,0,24,12"/>
+
                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding Items}">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="vm:AchievementItem">

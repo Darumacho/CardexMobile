@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:CardexMobile.ViewModels"
+             xmlns:models="clr-namespace:CardexMobile.Models"
+             xmlns:services="clr-namespace:CardexMobile.Services"
+             x:Class="CardexMobile.Pages.PokedexFormPage"
+             x:DataType="vm:PokedexFormPageViewModel"
+             Title="{Binding Name}"
+             BackgroundColor="{StaticResource PageBackground}">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="4">
+
+            <Image Source="{Binding Artwork}" HeightRequest="200" Aspect="AspectFit"/>
+
+            <Label Text="{Binding DisplayNumber}" FontSize="12" TextColor="{StaticResource TextSecondary}"
+                   HorizontalOptions="Center"/>
+            <Label Text="{Binding Name}" FontSize="22" FontAttributes="Bold"
+                   TextColor="{StaticResource TextPrimary}" HorizontalOptions="Center" Margin="0,0,0,6"/>
+
+            <CollectionView ItemsSource="{Binding TypeIconFiles}" HeightRequest="26" HorizontalOptions="Center"
+                            ItemsLayout="HorizontalList">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <Image Source="{Binding .}" HeightRequest="26" Margin="3,0" Aspect="AspectFit"/>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <Grid ColumnDefinitions="*,*" Margin="0,10,0,0">
+                <VerticalStackLayout Grid.Column="0" HorizontalOptions="Center">
+                    <Label Text="Height" FontSize="10" TextColor="{StaticResource TextSecondary}" HorizontalOptions="Center"/>
+                    <Label Text="{Binding HeightText}" FontSize="13" TextColor="{StaticResource TextPrimary}" HorizontalOptions="Center"/>
+                </VerticalStackLayout>
+                <VerticalStackLayout Grid.Column="1" HorizontalOptions="Center">
+                    <Label Text="Weight" FontSize="10" TextColor="{StaticResource TextSecondary}" HorizontalOptions="Center"/>
+                    <Label Text="{Binding WeightText}" FontSize="13" TextColor="{StaticResource TextPrimary}" HorizontalOptions="Center"/>
+                </VerticalStackLayout>
+            </Grid>
+
+            <Border Stroke="{StaticResource HighlightColor}" StrokeThickness="1.5" StrokeShape="RoundRectangle 6"
+                    Padding="12" Margin="0,16,0,0" IsVisible="{Binding HasDescription}">
+                <Label Text="{Binding Description}" FontSize="12" TextColor="{StaticResource TextPrimary}"/>
+            </Border>
+
+            <Label Text="Abilities" FontSize="14" FontAttributes="Bold" Margin="0,18,0,6"
+                   TextColor="{StaticResource TextPrimary}"/>
+            <CollectionView ItemsSource="{Binding Abilities}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:PokedexAbility">
+                        <HorizontalStackLayout Spacing="4">
+                            <Label Text="{Binding Name}" FontSize="13" TextColor="{StaticResource TextPrimary}"/>
+                            <Label Text=" (Hidden)" FontSize="11" FontAttributes="Italic"
+                                   TextColor="{StaticResource TextSecondary}" IsVisible="{Binding IsHidden}"/>
+                        </HorizontalStackLayout>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <Label Text="Base Stats" FontSize="14" FontAttributes="Bold" Margin="0,18,0,6"
+                   TextColor="{StaticResource TextPrimary}"/>
+            <CollectionView ItemsSource="{Binding StatRows}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="services:PokedexStatRow">
+                        <Grid ColumnDefinitions="60,34,150,*" Margin="0,3">
+                            <Label Grid.Column="0" Text="{Binding Label}" FontSize="11" TextColor="{StaticResource TextSecondary}" VerticalOptions="Center"/>
+                            <Label Grid.Column="1" Text="{Binding Value}" FontSize="12" FontAttributes="Bold"
+                                   TextColor="{StaticResource TextPrimary}" HorizontalTextAlignment="End" VerticalOptions="Center"
+                                   Margin="0,0,12,0"/>
+                            <BoxView Grid.Column="2" HeightRequest="9" CornerRadius="3" Color="{Binding BarColor}"
+                                     WidthRequest="{Binding BarWidth}" HorizontalOptions="Start" VerticalOptions="Center"
+                                     IsVisible="{Binding ShowBar}"/>
+                            <Label Grid.Column="3" FontSize="10" TextColor="{StaticResource TextSecondary}"
+                                   VerticalOptions="Center" Margin="12,0,0,0" IsVisible="{Binding ShowBar}">
+                                <Label.Text>
+                                    <MultiBinding StringFormat="{}{0} – {1}">
+                                        <Binding Path="Min100"/>
+                                        <Binding Path="Max100"/>
+                                    </MultiBinding>
+                                </Label.Text>
+                            </Label>
+                        </Grid>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+        </VerticalStackLayout>
+    </ScrollView>
+
+</ContentPage>

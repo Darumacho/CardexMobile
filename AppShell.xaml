@@ -61,6 +61,10 @@
         <ShellContent ContentTemplate="{DataTemplate pages:StatsPage}" Route="StatsPage"/>
     </FlyoutItem>
 
+    <FlyoutItem Title="Pokédex" FlyoutIcon="dex_icon.png" Route="PokedexFlyoutItem">
+        <ShellContent ContentTemplate="{DataTemplate pages:PokedexPage}" Route="PokedexPage"/>
+    </FlyoutItem>
+
     <FlyoutItem Title="Achievements" FlyoutIcon="trophy_icon.png" Route="AchievementsFlyoutItem">
         <ShellContent ContentTemplate="{DataTemplate pages:AchievementsPage}" Route="AchievementsPage"/>
     </FlyoutItem>

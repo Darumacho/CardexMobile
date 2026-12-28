@@ -62,6 +62,19 @@ public static class AchievementService
         new("first_tag", "🏷️", "Organized", "Create your first tag", Icon: "first_tag.png"),
         new("wanted_10", "🎄", "Christmas list", "Tag 10 cards as Wants", Icon: "wanted_10.png"),
         new("excluded_10", "🚫", "Don't worry, these don't count", "Tag 10 cards as Excluded", Icon: "excluded_10.png"),
+
+        // Complétion Pokédex (un par génération + un pour les 1025 espèces) — voir
+        // AchievementChecks.CheckPokedexAsync.
+        new("dex_1", "🔬", "Making Prof. Oak proud", "Own at least one card of every Generation I Pokémon", Icon: "dex_1.png"),
+        new("dex_2", "🧪", "Prof. Elm approves", "Own at least one card of every Generation II Pokémon", Icon: "dex_2.png"),
+        new("dex_3", "🌴", "Do it for Prof. Birch", "Own at least one card of every Generation III Pokémon", Icon: "dex_3.png"),
+        new("dex_4", "🪨", "Nods from Prof. Rowan", "Own at least one card of every Generation IV Pokémon", Icon: "dex_4.png"),
+        new("dex_5", "🌲", "Juniper ? I hardly know her", "Own at least one card of every Generation V Pokémon", Icon: "dex_5.png"),
+        new("dex_6", "🍁", "Sycamore mi amor", "Own at least one card of every Generation VI Pokémon", Icon: "dex_6.png"),
+        new("dex_7", "🌺", "Rizzin' Prof. Kukui", "Own at least one card of every Generation VII Pokémon", Icon: "dex_7.png"),
+        new("dex_8", "🌼", "Magnolia Forever", "Own at least one card of every Generation VIII Pokémon", Icon: "dex_8.png"),
+        new("dex_9", "⏳", "Time Paradox has been solved !", "Own at least one card of every Generation IX Pokémon", Icon: "dex_9.png"),
+        new("dex_complete", "👑", "True Pokémaster", "Own at least one card of every Pokémon in the national Pokédex", Icon: "dex_complete.png"),
     ];
 
     public static async Task CheckAsync(string id, AppDbContext db)

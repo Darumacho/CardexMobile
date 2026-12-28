@@ -189,6 +189,8 @@ DocProject/Help/*.hhp
 DocProject/Help/Html2
 DocProject/Help/html
 
+Resources/Raw/pokedex_gensprites/
+
 # Click-Once directory
 publish/
 

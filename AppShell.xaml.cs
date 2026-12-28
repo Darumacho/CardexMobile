@@ -13,6 +13,8 @@ public partial class AppShell : Shell
         Routing.RegisterRoute(nameof(CardZoomPage), typeof(CardZoomPage));
         Routing.RegisterRoute(nameof(LanguageBreakdownPage), typeof(LanguageBreakdownPage));
         Routing.RegisterRoute(nameof(JpSetDetailPage), typeof(JpSetDetailPage));
+        Routing.RegisterRoute(nameof(PokedexDetailPage), typeof(PokedexDetailPage));
+        Routing.RegisterRoute(nameof(PokedexFormPage), typeof(PokedexFormPage));
 
         var settings = IPlatformApplication.Current?.Services.GetService<AppSettings>();
         if (settings is not null)

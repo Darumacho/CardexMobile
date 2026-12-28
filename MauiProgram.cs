@@ -41,6 +41,9 @@ public static class MauiProgram
         builder.Services.AddTransient<TagsPageViewModel>();
         builder.Services.AddTransient<AchievementsPageViewModel>();
         builder.Services.AddTransient<LanguageBreakdownPageViewModel>();
+        builder.Services.AddTransient<PokedexPageViewModel>();
+        builder.Services.AddTransient<PokedexDetailPageViewModel>();
+        builder.Services.AddTransient<PokedexFormPageViewModel>();
         builder.Services.AddTransient<SetsPage>();
         builder.Services.AddTransient<SetDetailPage>();
         builder.Services.AddTransient<JpSetDetailPage>();
@@ -52,6 +55,9 @@ public static class MauiProgram
         builder.Services.AddTransient<AchievementsPage>();
         builder.Services.AddTransient<TagsPage>();
         builder.Services.AddTransient<StatsPage>();
+        builder.Services.AddTransient<PokedexPage>();
+        builder.Services.AddTransient<PokedexDetailPage>();
+        builder.Services.AddTransient<PokedexFormPage>();
         builder.Services.AddTransient<CardScanService>();
         builder.Services.AddTransient<CsvExportService>();
         builder.Services.AddTransient<JapaneseOcrService>();

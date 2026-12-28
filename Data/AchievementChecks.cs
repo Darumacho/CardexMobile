@@ -1,4 +1,5 @@
 using Cardex.Services;
+using CardexMobile.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace CardexMobile.Data;
@@ -78,6 +79,38 @@ public static class AchievementChecks
         foreach (var (id, names) in Teams)
             if (await OwnsAtLeastOneOfEachAsync(db, names))
                 await AchievementService.CheckAsync(id, db);
+
+        await CheckPokedexAsync(db);
+    }
+
+    // Bornes de numéro national par génération, dupliquées de PokedexPageViewModel.GenerationRanges
+    // — tableau explicite plutôt qu'une itération du Dictionary (ordre d'énumération non garanti)
+    // pour associer chaque plage à son id d'achievement sans ambiguïté. Même logique que desktop
+    // (MainViewModel.CheckPokedexAchievementsAsync).
+    private static readonly (string Id, int Min, int Max)[] PokedexGenerationAchievements =
+    [
+        ("dex_1", 1, 151), ("dex_2", 152, 251), ("dex_3", 252, 386), ("dex_4", 387, 493),
+        ("dex_5", 494, 649), ("dex_6", 650, 721), ("dex_7", 722, 809), ("dex_8", 810, 905),
+        ("dex_9", 906, 1025),
+    ];
+
+    // Un succès par génération (possession d'au moins une carte de chaque espèce de la plage) + un
+    // succès pour le Pokédex national complet — vérifié à chaque changement de quantité (pas
+    // seulement depuis la page Pokédex : la possession peut suffire sans jamais l'avoir ouverte).
+    private static async Task CheckPokedexAsync(MobileAppDbContext db)
+    {
+        var allEntries = await PokedexDataService.LoadAllAsync();
+        var counts = await PokedexDataService.GetOwnedCountsAsync(db);
+
+        foreach (var (id, min, max) in PokedexGenerationAchievements)
+        {
+            var generationEntries = allEntries.Where(e => e.Number >= min && e.Number <= max).ToList();
+            if (generationEntries.Count > 0 && generationEntries.All(e => counts.GetValueOrDefault(e.Number) > 0))
+                await AchievementService.CheckAsync(id, db);
+        }
+
+        if (allEntries.Count > 0 && allEntries.All(e => counts.GetValueOrDefault(e.Number) > 0))
+            await AchievementService.CheckAsync("dex_complete", db);
     }
 
     public static async Task CheckWantedAsync(MobileAppDbContext db)
