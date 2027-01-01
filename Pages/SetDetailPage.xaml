@@ -373,26 +373,44 @@
                                 </Border>
                             </Grid>
 
-                            <!-- Row 4: Holo pill — même esprit que la pastille Tag, n'a de sens
-                                 que pour une carte possédée. -->
-                            <Border Grid.Row="4"
-                                    BackgroundColor="{StaticResource AccentColor}"
-                                    Opacity="{Binding HoloOpacity}"
-                                    StrokeThickness="0"
-                                    HorizontalOptions="Start"
-                                    Padding="8,4"
-                                    IsVisible="{Binding IsOwned}">
-                                <Border.StrokeShape>
-                                    <RoundRectangle CornerRadius="10"/>
-                                </Border.StrokeShape>
-                                <Border.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding ToggleHoloCommand}"/>
-                                </Border.GestureRecognizers>
-                                <Label Text="✦ Holo"
-                                       TextColor="{StaticResource TextPrimary}"
-                                       FontSize="10"
-                                       FontAttributes="Bold"/>
-                            </Border>
+                            <!-- Row 4: pastilles Holo + 1st Edition, même esprit que la pastille
+                                 Tag, sur la même ligne (voir Cardwatcher/Views/MainWindow.xaml côté
+                                 desktop) — n'ont de sens que pour une carte possédée ; 1st Edition en
+                                 plus masquée entièrement pour les sets hors de la plage Wizards
+                                 (CardItem.SupportsFirstEdition). -->
+                            <HorizontalStackLayout Grid.Row="4" Spacing="6" IsVisible="{Binding IsOwned}">
+                                <Border BackgroundColor="{StaticResource AccentColor}"
+                                        Opacity="{Binding HoloOpacity}"
+                                        StrokeThickness="0"
+                                        Padding="8,4">
+                                    <Border.StrokeShape>
+                                        <RoundRectangle CornerRadius="10"/>
+                                    </Border.StrokeShape>
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding ToggleHoloCommand}"/>
+                                    </Border.GestureRecognizers>
+                                    <Label Text="✦ Holo"
+                                           TextColor="{StaticResource TextPrimary}"
+                                           FontSize="10"
+                                           FontAttributes="Bold"/>
+                                </Border>
+                                <Border BackgroundColor="{StaticResource AccentColor}"
+                                        Opacity="{Binding FirstEditionOpacity}"
+                                        StrokeThickness="0"
+                                        Padding="8,4"
+                                        IsVisible="{Binding SupportsFirstEdition}">
+                                    <Border.StrokeShape>
+                                        <RoundRectangle CornerRadius="10"/>
+                                    </Border.StrokeShape>
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding ToggleFirstEditionCommand}"/>
+                                    </Border.GestureRecognizers>
+                                    <Label Text="1st Ed."
+                                           TextColor="{StaticResource TextPrimary}"
+                                           FontSize="10"
+                                           FontAttributes="Bold"/>
+                                </Border>
+                            </HorizontalStackLayout>
 
                         </Grid>
                     </Grid>

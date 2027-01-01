@@ -182,6 +182,16 @@
                             <Label TextColor="{StaticResource TextPrimary}" FontSize="13" LineBreakMode="WordWrap">
                                 <Label.FormattedText>
                                     <FormattedString>
+                                        <Span Text="And "/>
+                                        <Span Text="{Binding Stats.TotalFirstEditionCards}" FontAttributes="Bold" TextColor="{StaticResource WantedColor}"/>
+                                        <Span Text=" are 1st Edition."/>
+                                    </FormattedString>
+                                </Label.FormattedText>
+                            </Label>
+
+                            <Label TextColor="{StaticResource TextPrimary}" FontSize="13" LineBreakMode="WordWrap">
+                                <Label.FormattedText>
+                                    <FormattedString>
                                         <Span Text="Out of the "/>
                                         <Span Text="{Binding Stats.SetsBegun}" FontAttributes="Bold" TextColor="{StaticResource WantedColor}"/>
                                         <Span Text=" sets you've begun, "/>

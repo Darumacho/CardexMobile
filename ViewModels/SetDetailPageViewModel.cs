@@ -61,6 +61,16 @@ public partial class CardItem : ObservableObject
     [NotifyPropertyChangedFor(nameof(HoloOpacity))]
     private bool _isHolo;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FirstEditionOpacity))]
+    private bool _is1stEdition;
+
+    // Le tampon "1st Edition" n'existe que sur les tirages Wizards (Base à Neo Destiny inclus, voir
+    // SetDetailPageViewModel.LoadAsync) — figé à la construction de la carte, jamais recalculé
+    // ensuite (un set ne change pas d'ère). La pastille correspondante dans SetDetailPage.xaml est
+    // masquée entièrement pour les sets hors de cette plage, comme côté desktop.
+    public bool SupportsFirstEdition { get; init; }
+
     // Surlignage temporaire après navigation depuis Search (voir SetDetailPageViewModel.LoadAsync /
     // ScrollToCardRequested) — remis à false par le code-behind après quelques secondes.
     [ObservableProperty]
@@ -68,6 +78,7 @@ public partial class CardItem : ObservableObject
     private bool _isHighlighted;
 
     public double HoloOpacity => IsHolo ? 1.0 : 0.4;
+    public double FirstEditionOpacity => Is1stEdition ? 1.0 : 0.4;
 
     public bool   IsOwned         => Quantity > 0;
     public bool   HasRarity       => Rarity is not null;
@@ -98,6 +109,7 @@ public partial class CardItem : ObservableObject
     public Func<CardItem, Task>? OnDecrement       { get; set; }
     public Func<CardItem, Task>? OnToggleOwned     { get; set; }
     public Func<CardItem, Task>? OnToggleHolo      { get; set; }
+    public Func<CardItem, Task>? OnToggleFirstEdition { get; set; }
     public Func<CardItem, Task>? OnOpenHd          { get; set; }
     public Func<CardItem, TagItem?, Task>? OnTagChanged { get; set; }
 
@@ -112,6 +124,7 @@ public partial class CardItem : ObservableObject
     [RelayCommand] private Task Decrement()      => OnDecrement?.Invoke(this)      ?? Task.CompletedTask;
     [RelayCommand] private Task ToggleOwned()    => OnToggleOwned?.Invoke(this)    ?? Task.CompletedTask;
     [RelayCommand] private Task ToggleHolo()     => OnToggleHolo?.Invoke(this)     ?? Task.CompletedTask;
+    [RelayCommand] private Task ToggleFirstEdition() => OnToggleFirstEdition?.Invoke(this) ?? Task.CompletedTask;
     [RelayCommand] private Task OpenHd()         => OnOpenHd?.Invoke(this)         ?? Task.CompletedTask;
 
     // Les 4 sets "Trainer Kit" demi-deck (EX Latias/Latios, EX Plusle/Minun) partagent un même
@@ -455,6 +468,11 @@ public partial class SetDetailPageViewModel : ObservableObject, IQueryAttributab
             var ownedRows = await _db.OwnedCards.Where(o => cardIds.Contains(o.CardId)).ToListAsync();
             var owned    = ownedRows.ToDictionary(o => o.CardId, o => o.Quantity);
             var holoIds  = ownedRows.Where(o => o.IsHolo).Select(o => o.CardId).ToHashSet();
+            var firstEditionIds = ownedRows.Where(o => o.Is1stEdition).Select(o => o.CardId).ToHashSet();
+            // Le tampon "1st Edition" n'a existé que sur les tirages Wizards, de Base Set à Neo
+            // Destiny inclus (voir Cardwatcher/ViewModels/MainViewModel.cs, même logique côté
+            // desktop).
+            var supportsFirstEdition = _setSeries is "Base" or "Gym" or "Neo";
             var wanted   = (await _db.WantedCards  .Where(w => cardIds.Contains(w.CardId)).Select(w => w.CardId).ToListAsync()).ToHashSet();
             var excluded = (await _db.ExcludedCards.Where(e => cardIds.Contains(e.CardId)).Select(e => e.CardId).ToListAsync()).ToHashSet();
             var cardTags = await _db.CardTags.Where(ct => cardIds.Contains(ct.CardId)).ToDictionaryAsync(ct => ct.CardId, ct => ct.TagId);
@@ -472,6 +490,8 @@ public partial class SetDetailPageViewModel : ObservableObject, IQueryAttributab
                     IsWanted   = wanted.Contains(c.CardId),
                     IsExcluded = excluded.Contains(c.CardId),
                     IsHolo     = holoIds.Contains(c.CardId),
+                    Is1stEdition = firstEditionIds.Contains(c.CardId),
+                    SupportsFirstEdition = supportsFirstEdition,
                     LanguageQuantities = langMap.GetValueOrDefault(c.CardId),
                     // Tag initial posé avant de câbler OnTagChanged ci-dessous, pour ne pas
                     // déclencher d'écriture DB pendant la construction (même piège que desktop).
@@ -485,6 +505,7 @@ public partial class SetDetailPageViewModel : ObservableObject, IQueryAttributab
                 item.OnDecrement      = DecrementAsync;
                 item.OnToggleOwned    = ToggleOwnedAsync;
                 item.OnToggleHolo     = ToggleHoloAsync;
+                item.OnToggleFirstEdition = ToggleFirstEditionAsync;
                 item.OnOpenHd         = NavigateToZoomAsync;
                 item.OnTagChanged     = OnCardTagChangedAsync;
                 Cards.Add(item);
@@ -686,6 +707,15 @@ public partial class SetDetailPageViewModel : ObservableObject, IQueryAttributab
         if (entry is null) return;
         card.IsHolo = !card.IsHolo;
         entry.IsHolo = card.IsHolo;
+        await _db.SaveChangesAsync();
+    }
+
+    private async Task ToggleFirstEditionAsync(CardItem card)
+    {
+        var entry = await _db.OwnedCards.FindAsync(card.CardId);
+        if (entry is null) return;
+        card.Is1stEdition = !card.Is1stEdition;
+        entry.Is1stEdition = card.Is1stEdition;
         await _db.SaveChangesAsync();
     }
 

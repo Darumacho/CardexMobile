@@ -248,22 +248,37 @@
                                     </Border>
                                 </Grid>
 
-                                <!-- Row 3: Holo pill -->
-                                <Border Grid.Row="3"
-                                        BackgroundColor="{StaticResource AccentColor}"
-                                        Opacity="{Binding HoloOpacity}"
-                                        StrokeThickness="0"
-                                        HorizontalOptions="Start"
-                                        Padding="8,4"
-                                        IsVisible="{Binding IsOwned}">
-                                    <Border.StrokeShape>
-                                        <RoundRectangle CornerRadius="10"/>
-                                    </Border.StrokeShape>
-                                    <Border.GestureRecognizers>
-                                        <TapGestureRecognizer Command="{Binding ToggleHoloCommand}"/>
-                                    </Border.GestureRecognizers>
-                                    <Label Text="✦ Holo" TextColor="{StaticResource TextPrimary}" FontSize="10" FontAttributes="Bold"/>
-                                </Border>
+                                <!-- Row 3: pastilles Holo + 1st Edition sur la même ligne (voir
+                                     SetDetailPage.xaml côté EN) — 1st Edition masquée entièrement
+                                     hors de la plage ポケットモンスターカードゲーム/ポケモンカード★neo
+                                     (JpCardItem.SupportsFirstEdition). -->
+                                <HorizontalStackLayout Grid.Row="3" Spacing="6" IsVisible="{Binding IsOwned}">
+                                    <Border BackgroundColor="{StaticResource AccentColor}"
+                                            Opacity="{Binding HoloOpacity}"
+                                            StrokeThickness="0"
+                                            Padding="8,4">
+                                        <Border.StrokeShape>
+                                            <RoundRectangle CornerRadius="10"/>
+                                        </Border.StrokeShape>
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding ToggleHoloCommand}"/>
+                                        </Border.GestureRecognizers>
+                                        <Label Text="✦ Holo" TextColor="{StaticResource TextPrimary}" FontSize="10" FontAttributes="Bold"/>
+                                    </Border>
+                                    <Border BackgroundColor="{StaticResource AccentColor}"
+                                            Opacity="{Binding FirstEditionOpacity}"
+                                            StrokeThickness="0"
+                                            Padding="8,4"
+                                            IsVisible="{Binding SupportsFirstEdition}">
+                                        <Border.StrokeShape>
+                                            <RoundRectangle CornerRadius="10"/>
+                                        </Border.StrokeShape>
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding ToggleFirstEditionCommand}"/>
+                                        </Border.GestureRecognizers>
+                                        <Label Text="1st Ed." TextColor="{StaticResource TextPrimary}" FontSize="10" FontAttributes="Bold"/>
+                                    </Border>
+                                </HorizontalStackLayout>
 
                             </Grid>
                         </Grid>

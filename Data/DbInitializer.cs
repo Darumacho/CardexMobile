@@ -130,6 +130,7 @@ public class DbInitializer
         TryAlter("ALTER TABLE CachedCards ADD COLUMN Types TEXT");
         TryAlter("ALTER TABLE CachedCards ADD COLUMN Source TEXT NOT NULL DEFAULT 'pokemontcgio'");
         TryAlter("ALTER TABLE OwnedCards ADD COLUMN IsHolo INTEGER NOT NULL DEFAULT 0");
+        TryAlter("ALTER TABLE OwnedCards ADD COLUMN Is1stEdition INTEGER NOT NULL DEFAULT 0");
         TryAlter(@"
             CREATE TABLE IF NOT EXISTS Tags (
                 Id    INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -177,6 +178,10 @@ public class DbInitializer
                 CardId TEXT PRIMARY KEY NOT NULL, SetId TEXT NOT NULL DEFAULT '',
                 Quantity INTEGER NOT NULL DEFAULT 1, IsHolo INTEGER NOT NULL DEFAULT 0,
                 OwnedAt TEXT NOT NULL DEFAULT '')");
+        // Is1stEdition ajouté après coup (1st Edition jusqu'à "Darkness, and to Light" inclus côté
+        // catalogue japonais, voir SetDetailPageViewModel/JpSetDetailPageViewModel) — ALTER TABLE
+        // nécessaire pour les bases où OwnedJpCards existe déjà.
+        TryAlter("ALTER TABLE OwnedJpCards ADD COLUMN Is1stEdition INTEGER NOT NULL DEFAULT 0");
         TryAlter(@"
             CREATE TABLE IF NOT EXISTS WantedJpCards (
                 CardId TEXT PRIMARY KEY NOT NULL, SetId TEXT NOT NULL DEFAULT '')");

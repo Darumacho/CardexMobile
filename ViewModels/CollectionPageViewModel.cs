@@ -254,11 +254,12 @@ public partial class CollectionPageViewModel : ObservableObject
 
         var ownedRows = await _db.OwnedCards
             .Where(o => o.Quantity > 0)
-            .Join(_db.CachedCards, o => o.CardId, c => c.CardId, (o, c) => new { o.Quantity, o.IsHolo, c.Name, c.Rarity, c.Supertype })
+            .Join(_db.CachedCards, o => o.CardId, c => c.CardId, (o, c) => new { o.Quantity, o.IsHolo, o.Is1stEdition, c.Name, c.Rarity, c.Supertype })
             .ToListAsync();
 
         var totalOwned = ownedRows.Count;
         var totalHolo = ownedRows.Count(r => r.IsHolo);
+        var totalFirstEdition = ownedRows.Count(r => r.Is1stEdition);
 
         // Regroupe par nom d'espèce nettoyé des décorations TCG (voir PokeSpriteService.
         // CleanSpeciesName) : sans ça, "Lugia", "Shining Lugia", "Lugia V", "Lugia VSTAR"... sont
@@ -290,23 +291,30 @@ public partial class CollectionPageViewModel : ObservableObject
             .Select(x => new SeriesCompletionStat(x.Series, $"{x.Owned * 100.0 / x.Total:F0}%", x.Owned, x.Total))
             .ToList();
 
-        // Best-effort : nom non reconnu par PokeAPI ou API indisponible -> pas de sprite, l'UI
-        // masque simplement l'image dans ce cas.
-        string? spriteUrl = topPokemon is not null ? await _pokeSprite.GetSpriteUrlAsync(topPokemon.Name) : null;
-
-        // Mode "équipe" : les 6 premiers, avec le sprite du premier déjà récupéré ci-dessus pour
-        // éviter un fetch en double.
+        // Best-effort isolé du reste (même correctif que Cardwatcher/ViewModels/MainViewModel.cs
+        // côté desktop) : une panne réseau/décodage sur le sprite PokeAPI ne doit jamais empêcher la
+        // mise à jour des compteurs numériques ci-dessous (Holo/1st Edition notamment).
+        string? spriteUrl = null;
         var topPokemonTeam = new List<PokemonTeamMember>();
-        foreach (var entry in topPokemonRanked.Take(6))
+        try
         {
-            var url = entry == topPokemon ? spriteUrl : await _pokeSprite.GetSpriteUrlAsync(entry.Name);
-            topPokemonTeam.Add(new PokemonTeamMember { Name = entry.Name, Count = entry.Count, SpriteUrl = url });
+            spriteUrl = topPokemon is not null ? await _pokeSprite.GetSpriteUrlAsync(topPokemon.Name) : null;
+
+            // Mode "équipe" : les 6 premiers, avec le sprite du premier déjà récupéré ci-dessus pour
+            // éviter un fetch en double.
+            foreach (var entry in topPokemonRanked.Take(6))
+            {
+                var url = entry == topPokemon ? spriteUrl : await _pokeSprite.GetSpriteUrlAsync(entry.Name);
+                topPokemonTeam.Add(new PokemonTeamMember { Name = entry.Name, Count = entry.Count, SpriteUrl = url });
+            }
         }
+        catch { /* best-effort — les sprites sont cosmétiques, pas les compteurs */ }
 
         Stats = new CollectionStatsViewModel
         {
             TotalOwnedCards = totalOwned,
             TotalHoloCards = totalHolo,
+            TotalFirstEditionCards = totalFirstEdition,
             TotalSets = allSets.Count,
             SetsBegun = setsBegun,
             SetsComplete = setsComplete,

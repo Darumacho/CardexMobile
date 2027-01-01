@@ -39,6 +39,15 @@ public partial class JpCardItem : ObservableObject
     private bool _isHolo;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FirstEditionOpacity))]
+    private bool _is1stEdition;
+
+    // Le tampon "1st Edition" côté japonais a existé de l'Expansion Pack original jusqu'à "Darkness,
+    // and to Light" inclus (voir JpSetDetailPageViewModel.LoadAsync) — même principe que
+    // CardItem.SupportsFirstEdition côté EN.
+    public bool SupportsFirstEdition { get; init; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TagLabel))]
     [NotifyPropertyChangedFor(nameof(TagDotColor))]
     private TagItem? _selectedTag;
@@ -48,6 +57,7 @@ public partial class JpCardItem : ObservableObject
     public string FavoriteIcon    => IsWanted ? "★" : "☆";
     public double ExcludedOpacity => IsExcluded ? 0.45 : 1.0;
     public double HoloOpacity     => IsHolo ? 1.0 : 0.4;
+    public double FirstEditionOpacity => Is1stEdition ? 1.0 : 0.4;
     public string TagLabel        => SelectedTag?.Name ?? "+ Tag";
     public Microsoft.Maui.Graphics.Color TagDotColor => SelectedTag?.SwatchColor ?? Microsoft.Maui.Graphics.Colors.Transparent;
 
@@ -62,6 +72,7 @@ public partial class JpCardItem : ObservableObject
     public Func<JpCardItem, Task>? OnDecrement      { get; set; }
     public Func<JpCardItem, Task>? OnToggleOwned    { get; set; }
     public Func<JpCardItem, Task>? OnToggleHolo     { get; set; }
+    public Func<JpCardItem, Task>? OnToggleFirstEdition { get; set; }
     public Func<JpCardItem, Task>? OnOpenHd         { get; set; }
     public Func<JpCardItem, TagItem?, Task>? OnTagChanged { get; set; }
 
@@ -76,6 +87,7 @@ public partial class JpCardItem : ObservableObject
     [RelayCommand] private Task Decrement()      => OnDecrement?.Invoke(this)      ?? Task.CompletedTask;
     [RelayCommand] private Task ToggleOwned()    => OnToggleOwned?.Invoke(this)    ?? Task.CompletedTask;
     [RelayCommand] private Task ToggleHolo()     => OnToggleHolo?.Invoke(this)     ?? Task.CompletedTask;
+    [RelayCommand] private Task ToggleFirstEdition() => OnToggleFirstEdition?.Invoke(this) ?? Task.CompletedTask;
     [RelayCommand] private Task OpenHd()         => OnOpenHd?.Invoke(this)         ?? Task.CompletedTask;
 }
 
@@ -219,6 +231,12 @@ public partial class JpSetDetailPageViewModel : ObservableObject, IQueryAttribut
             var ownedRows = await _db.OwnedJpCards.Where(o => cardIds.Contains(o.CardId)).ToListAsync();
             var owned    = ownedRows.ToDictionary(o => o.CardId, o => o.Quantity);
             var holoIds  = ownedRows.Where(o => o.IsHolo).Select(o => o.CardId).ToHashSet();
+            var firstEditionIds = ownedRows.Where(o => o.Is1stEdition).Select(o => o.CardId).ToHashSet();
+            // Jusqu'à "Darkness, and to Light" (neo4) inclus — séries ポケットモンスターカードゲーム
+            // (Expansion Pack à Leader's Stadium/Challenge from the Darkness) et ポケモンカード★neo
+            // (neo1-4), confirmé par releaseDate dans CachedJpSets (le set suivant, P
+            // Promotional/e-Series, n'a plus ce tampon).
+            var supportsFirstEdition = setMeta?.Series is "ポケットモンスターカードゲーム" or "ポケモンカード★neo";
             var wanted   = (await _db.WantedJpCards.Where(w => cardIds.Contains(w.CardId)).Select(w => w.CardId).ToListAsync()).ToHashSet();
             var excluded = (await _db.ExcludedJpCards.Where(e => cardIds.Contains(e.CardId)).Select(e => e.CardId).ToListAsync()).ToHashSet();
             var cardTags = await _db.CardJpTags.Where(ct => cardIds.Contains(ct.CardId)).ToDictionaryAsync(ct => ct.CardId, ct => ct.TagId);
@@ -235,6 +253,8 @@ public partial class JpSetDetailPageViewModel : ObservableObject, IQueryAttribut
                     IsWanted   = wanted.Contains(c.CardId),
                     IsExcluded = excluded.Contains(c.CardId),
                     IsHolo     = holoIds.Contains(c.CardId),
+                    Is1stEdition = firstEditionIds.Contains(c.CardId),
+                    SupportsFirstEdition = supportsFirstEdition,
                     SelectedTag = cardTags.TryGetValue(c.CardId, out var tagId)
                         ? Tags.FirstOrDefault(t => t.Id == tagId)
                         : null
@@ -245,6 +265,7 @@ public partial class JpSetDetailPageViewModel : ObservableObject, IQueryAttribut
                 item.OnDecrement      = DecrementAsync;
                 item.OnToggleOwned    = ToggleOwnedAsync;
                 item.OnToggleHolo     = ToggleHoloAsync;
+                item.OnToggleFirstEdition = ToggleFirstEditionAsync;
                 item.OnOpenHd         = NavigateToZoomAsync;
                 item.OnTagChanged     = OnCardTagChangedAsync;
                 Cards.Add(item);
@@ -377,6 +398,17 @@ public partial class JpSetDetailPageViewModel : ObservableObject, IQueryAttribut
         if (entry is null) return;
         card.IsHolo = !card.IsHolo;
         entry.IsHolo = card.IsHolo;
+        await _db.SaveChangesAsync();
+    }
+
+    // Même garde que ToggleHoloAsync ci-dessus — masqué dans la vue tant que !card.IsOwned ou
+    // !card.SupportsFirstEdition (voir JpSetDetailPage.xaml).
+    private async Task ToggleFirstEditionAsync(JpCardItem card)
+    {
+        var entry = await _db.OwnedJpCards.FindAsync(card.CardId);
+        if (entry is null) return;
+        card.Is1stEdition = !card.Is1stEdition;
+        entry.Is1stEdition = card.Is1stEdition;
         await _db.SaveChangesAsync();
     }
 
